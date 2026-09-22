@@ -11,11 +11,13 @@
 
 ## Key constraints
 
-- **5 teams × 3 students max.** All scoring is at the team level — individual student XP does not exist. `student_id` on a submission is audit-only.
+- **Team/member limits are per-cohort, not fixed.** Each cohort has its own configurable `max_teams`/`max_team_members` (defaults 5/3), set by the instructor in the dashboard. All scoring is at the team level — but scoring is per-member (each student's own `xp_awarded` sums into the team total), not per-submission-per-team. `student_id` is not just audit-only — it's part of the submissions unique key `(student_id, achievement_id)`.
+- **Multi-cohort.** Everything (students, teams, achievements, sessions, messages) is scoped to a cohort. `test-cohort` is the template — `scripts/seed.ts` only ever touches it.
 - **Per-student auth, team-level XP.** Students sign in with email + password via Supabase Auth; XP belongs to their team.
-- **Achievements are data, not code.** The achievement catalog lives in the `achievements` table, seeded from `scripts/seed.ts`. New achievements never require schema changes — only a new row and (when needed) a new validator + form component.
-- **No RLS in v1.** All writes go through Next.js API routes using the service-role key. The browser never holds the service-role key. Only the anon key is used for Supabase Auth login flows.
-- **Screenshots go to Supabase Storage** in a public bucket called `screenshots`.
+- **Achievements are mostly data.** The catalog lives in the `achievements` table, seeded (for `test-cohort`) from `scripts/seed.ts`. But they're also editable live from the instructor dashboard's Achievements tab, including a quiz-question editor for `proof_type: "quiz"` achievements.
+- **RLS is enabled** on every table, with no custom policies — it's a defense-in-depth safety net, not the primary boundary. The service-role key (server-only, bypasses RLS) is still what every real read/write actually goes through.
+- **Screenshots go to Supabase Storage** in a public bucket called `screenshots` — no Vercel Blob anywhere in this project.
+- **Two separate messaging systems**: team peer chat (`team_messages`, always two-way) and instructor↔student messaging (`instructor_messages`, two-way, cohort-scoped, replaced the old one-way global `instructor_broadcasts`). Don't confuse them.
 
 ## Conventions
 
@@ -31,3 +33,4 @@
 - `node_modules/`
 - Database migrations once applied to production — write a new migration instead
 - Submitted screenshots in the `screenshots` bucket — read-only from the app's perspective
+- A cohort with real students/teams — archive it, don't hard-delete (hard-delete only works on empty cohorts anyway)
