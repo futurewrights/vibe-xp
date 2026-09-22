@@ -24,6 +24,7 @@ A few things worth knowing about the working process, so you can decide what to 
 
 ## Where things are, at a glance
 
+- **`docs/adding-achievements.md`** — **read this one specifically if you'll be adding or editing achievements from a description, session outline, or slide deck** (which is most of what this project's day-to-day work has actually been). It's the single most reused piece of knowledge from this project's history: how to pick the right `proof_type`, the exact `proof_config` shapes, how XP multipliers/bonuses layer on top automatically, and the full slide-deck-to-database workflow.
 - **`CLAUDE.md`** — the durable architecture/conventions reference. Start here for any actual development work.
 - **`AGENTS.md`** — a shorter, quicker-reference version of the same facts.
 - **`ROADMAP.md`** — the *original* build plan from before this project existed in its current form. Treat it as historical background, not a current task list — a lot has changed since it was written.

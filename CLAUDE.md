@@ -96,6 +96,8 @@ If you ever feel tempted to cache total XP — don't. Just don't.
 
 ### Achievements are data, mostly
 
+**See `docs/adding-achievements.md` for the full, detailed reference on how to turn a description/session outline/slide deck into a working achievement** — the `proof_type`/`proof_config` decision tree backed by real usage counts, XP mechanics, the slug-prefix gotcha, a worked example, and how content gets from `test-cohort` into a real cohort. This section is just the summary.
+
 The achievement catalog lives in the `achievements` table, seeded (for `test-cohort`) from `scripts/seed.ts`. New achievements never require schema changes — only a new row and (occasionally) a new validator + form component.
 
 **Achievements ARE now editable from the instructor dashboard's Achievements tab** — title, description, and block number for any achievement, plus a full quiz-question editor (add/edit/remove questions and options, mark the correct answer) for `proof_type: "quiz"` achievements specifically. Editing a quiz's questions re-sums the achievement's total XP from each question's XP automatically. This does NOT retroactively change anyone's already-earned XP — `xp_awarded` is computed and stored once at submission time, not recomputed later.
