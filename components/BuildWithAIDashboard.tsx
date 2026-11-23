@@ -265,11 +265,6 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
                                   <p className={`text-sm font-semibold truncate ${isApproved ? "text-white/40 line-through" : isLocked ? "text-white/40" : "text-white"}`}>
                                     {achievement.title}
                                   </p>
-                                  {achievement.ai_use && (
-                                    <span className="text-xs text-white/40 shrink-0">
-                                      {achievement.ai_use === "no_ai" ? "🧠 No AI" : "🤝 AI helps"}
-                                    </span>
-                                  )}
                                 </div>
                                 {!isLocked && <p className="text-xs text-white/40 mt-0.5 truncate">{achievement.description}</p>}
                               </div>

@@ -171,6 +171,11 @@ export default async function AchievementPage({
                 Needs approval
               </span>
             )}
+            {achievement.ai_use && (
+              <span className="text-xs font-semibold bg-white/10 text-white/60 border border-white/15 px-2.5 py-1 rounded-full">
+                {achievement.ai_use === "no_ai" ? "🧠 No AI" : "🤝 AI helps"}
+              </span>
+            )}
           </div>
           <h1 className="text-2xl font-bold text-white mb-1">{achievement.title}</h1>
           <p className="text-white/50 text-sm">{achievement.description}</p>
