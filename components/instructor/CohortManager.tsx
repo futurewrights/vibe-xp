@@ -10,6 +10,7 @@ type CohortRow = {
   active_session_id: number | null;
   chat_enabled: boolean;
   is_archived: boolean;
+  course_type: "classic" | "build_with_ai";
   studentCount: number;
   teamCount: number;
   achievementCount: number;
@@ -31,6 +32,7 @@ export default function CohortManager({
   const [newName, setNewName] = useState("");
   const [newCode, setNewCode] = useState("");
   const [newCopyFrom, setNewCopyFrom] = useState("");
+  const [newCourseType, setNewCourseType] = useState<"classic" | "build_with_ai">("classic");
 
   // Per-cohort "copy from" selections (cohort id -> source cohort id)
   const [copySource, setCopySource] = useState<Record<string, string>>({});
@@ -68,12 +70,14 @@ export default function CohortManager({
       name: newName.trim(),
       join_code: newCode.trim() || undefined,
       copy_from_cohort_id: newCopyFrom || undefined,
+      course_type: newCourseType,
     });
     setBusy(null);
     if (ok) {
       setNewName("");
       setNewCode("");
       setNewCopyFrom("");
+      setNewCourseType("classic");
       setCreating(false);
       router.refresh();
     }
@@ -143,7 +147,7 @@ export default function CohortManager({
           )}
           {active.map((c) => {
             const isSelected = c.id === selectedCohortId;
-            const otherCohorts = cohorts.filter((o) => o.id !== c.id);
+            const otherCohorts = cohorts.filter((o) => o.id !== c.id && o.course_type === c.course_type);
             return (
               <div
                 key={c.id}
@@ -158,6 +162,11 @@ export default function CohortManager({
                       {isSelected && (
                         <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
                           managing
+                        </span>
+                      )}
+                      {c.course_type === "build_with_ai" && (
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                          Build with AI
                         </span>
                       )}
                     </div>
@@ -238,6 +247,20 @@ export default function CohortManager({
               <p className="text-xs text-zinc-600">Students type this code when they sign up.</p>
             </div>
             <div className="flex flex-col gap-1">
+              <label className="text-xs text-zinc-500">Course type</label>
+              <select
+                value={newCourseType}
+                onChange={(e) => {
+                  setNewCourseType(e.target.value as "classic" | "build_with_ai");
+                  setNewCopyFrom("");
+                }}
+                className="bg-zinc-800 text-zinc-200 text-sm rounded-lg px-3 py-2 outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer border border-zinc-700"
+              >
+                <option value="classic">Classic (vibe coding, teams)</option>
+                <option value="build_with_ai">Build with AI (individual students)</option>
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
               <label className="text-xs text-zinc-500">Copy achievements from</label>
               <select
                 value={newCopyFrom}
@@ -245,11 +268,11 @@ export default function CohortManager({
                 className="bg-zinc-800 text-zinc-200 text-sm rounded-lg px-3 py-2 outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer border border-zinc-700"
               >
                 <option value="">Empty — no achievements</option>
-                {cohorts.map((c) => (
+                {cohorts.filter((c) => c.course_type === newCourseType).map((c) => (
                   <option key={c.id} value={c.id}>{c.name} ({c.achievementCount})</option>
                 ))}
               </select>
-              <p className="text-xs text-zinc-600">Start blank, or duplicate another cohort&apos;s full set (they&apos;ll start locked).</p>
+              <p className="text-xs text-zinc-600">Start blank, or duplicate another cohort&apos;s full set of the same course type (they&apos;ll start locked).</p>
             </div>
             <div className="flex items-center gap-2">
               <button

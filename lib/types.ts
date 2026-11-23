@@ -7,6 +7,7 @@ export type Cohort = {
   is_archived: boolean;
   max_teams: number;
   max_team_members: number;
+  course_type: "classic" | "build_with_ai";
   created_at: string;
 };
 

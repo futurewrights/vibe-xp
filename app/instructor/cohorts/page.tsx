@@ -15,7 +15,7 @@ export default async function CohortsPage() {
 
   const { data: cohorts } = await supabase
     .from("cohorts")
-    .select("id, name, join_code, active_session_id, chat_enabled, is_archived, created_at")
+    .select("id, name, join_code, active_session_id, chat_enabled, is_archived, course_type, created_at")
     .order("created_at", { ascending: true });
 
   const rows = await Promise.all(
@@ -35,6 +35,7 @@ export default async function CohortsPage() {
         active_session_id: c.active_session_id,
         chat_enabled: c.chat_enabled,
         is_archived: c.is_archived,
+        course_type: c.course_type,
         studentCount: studentCount ?? 0,
         teamCount: teamCount ?? 0,
         achievementCount: achievementCount ?? 0,
