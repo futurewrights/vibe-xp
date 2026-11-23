@@ -117,6 +117,27 @@ export function validateBuildLog(
   return { valid: true };
 }
 
+// checkpoint: unlike other proof types, a checkpoint can be partially
+// complete and still submit — each part (show/explain/change) earns its own
+// XP independently (see lib/checkpoint-xp.ts). The one thing this validator
+// requires is the Show part, so a totally empty submission can't occupy the
+// achievement's one-submission-per-student slot.
+export function validateCheckpoint(
+  proofData: Record<string, unknown>,
+  screenshotUrl: string | null,
+  config: Record<string, unknown>
+): ValidationResult {
+  const show = proofData.show as { result?: string } | undefined;
+  if (!show?.result) {
+    return { valid: false, reason: "Fill in Show — does it meet your requirement?" };
+  }
+  const showConfig = config.show as { require_screenshot?: boolean } | undefined;
+  if (showConfig?.require_screenshot !== false && !screenshotUrl) {
+    return { valid: false, reason: "Screenshot is required for Show." };
+  }
+  return { valid: true };
+}
+
 export function validateComposite(
   proofData: Record<string, unknown>,
   screenshotUrl: string | null,

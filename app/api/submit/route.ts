@@ -5,6 +5,7 @@ import { applyTeamMultiplier } from "@/lib/team-xp";
 import { rerankAchievement } from "@/lib/rank-bonus";
 import { Achievement } from "@/lib/types";
 import { calcTotalQuizXP, calcTotalFlatQuizXP, QuizQuestion, QuizAnswer } from "@/lib/quiz-xp";
+import { calcCheckpointXP, CheckpointConfig, CheckpointProofData } from "@/lib/checkpoint-xp";
 import { isBuildWithAI } from "@/lib/course-type";
 import { NextResponse } from "next/server";
 
@@ -138,6 +139,12 @@ export async function POST(request: Request) {
       baseXp = buildWithAI
         ? calcTotalFlatQuizXP(config.questions ?? [], answers)
         : calcTotalQuizXP(config.questions ?? [], answers);
+    } else if (achievement.proof_type === "checkpoint") {
+      baseXp = calcCheckpointXP(
+        mergedProofData as CheckpointProofData,
+        achievement.proof_config as CheckpointConfig,
+        screenshot_url ?? null
+      );
     } else {
       baseXp = achievement.xp;
     }
