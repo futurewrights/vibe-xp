@@ -6,6 +6,7 @@ import DashboardScrollManager from "@/components/DashboardScrollManager";
 import PendingPoller from "@/components/PendingPoller";
 import UnlockPoller from "@/components/UnlockPoller";
 import BonusToaster from "@/components/BonusToaster";
+import InstructorChat from "@/components/InstructorChat";
 
 const LEVEL_GRADIENTS: Record<string, string> = {
   "Builder":          "from-slate-400 to-slate-500",
@@ -28,7 +29,7 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
 
   const { data: cohort } = await supabase
     .from("cohorts")
-    .select("id, name, join_code, active_session_id")
+    .select("id, name, join_code, active_session_id, chat_enabled")
     .eq("id", student!.cohort_id)
     .maybeSingle();
 
@@ -321,6 +322,11 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
             </Link>
           </div>
         </div>
+        {cohort?.chat_enabled !== false && (
+          <div className="hidden xl:block fixed right-6 bottom-6" style={{ zIndex: 20 }}>
+            <InstructorChat />
+          </div>
+        )}
       </main>
     </>
   );
