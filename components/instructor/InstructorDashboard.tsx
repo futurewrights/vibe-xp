@@ -472,7 +472,7 @@ function SubmissionGroups({
                   <div className="flex items-center gap-1.5 flex-wrap mt-3 pt-3 border-t border-zinc-800">
                     {s.criteria_tags.map((c) => (
                       <span key={c} className="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                        {c} — {CRITERIA_LABELS[c] ?? `C${c}`}
+                        {c} - {CRITERIA_LABELS[c] ?? `C${c}`}
                       </span>
                     ))}
                   </div>
@@ -1814,7 +1814,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                                       <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
                                         {ach.criteria_tags.map((c) => (
                                           <span key={c} className="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                            {c} — {CRITERIA_LABELS[c] ?? `C${c}`}
+                                            {c} - {CRITERIA_LABELS[c] ?? `C${c}`}
                                           </span>
                                         ))}
                                       </div>
@@ -2416,7 +2416,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                         <div className="flex items-center gap-1.5 flex-wrap mt-3 pt-3 border-t border-zinc-800">
                           {s.criteria_tags.map((c) => (
                             <span key={c} className="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                              {c} — {CRITERIA_LABELS[c] ?? `C${c}`}
+                              {c} - {CRITERIA_LABELS[c] ?? `C${c}`}
                             </span>
                           ))}
                         </div>
@@ -2498,7 +2498,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                           <div className="flex items-center gap-1.5 flex-wrap mt-3 pt-3 border-t border-zinc-800">
                             {item.criteria_tags.map((c) => (
                               <span key={c} className="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
-                                {c} — {CRITERIA_LABELS[c] ?? `C${c}`}
+                                {c} - {CRITERIA_LABELS[c] ?? `C${c}`}
                               </span>
                             ))}
                           </div>
@@ -2629,7 +2629,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
               >
                 <option value="" disabled>Choose one…</option>
                 {[1, 2, 3, 4, 5].map((c) => (
-                  <option key={c} value={c}>{c} — {CRITERIA_LABELS[c]}</option>
+                  <option key={c} value={c}>{c} - {CRITERIA_LABELS[c]}</option>
                 ))}
               </select>
             </div>
