@@ -30,3 +30,18 @@ export function calcTotalQuizXP(questions: QuizQuestion[], answers: QuizAnswer[]
     return total + calcQuestionXP(question, answer);
   }, 0);
 }
+
+// Build with AI's "quick_check" scoring: flat per-question XP, no time decay.
+// Wrong or unanswered is still 0 — only the timing curve is removed.
+export function calcFlatQuestionXP(question: QuizQuestion, answer: QuizAnswer): number {
+  if (answer.chosen_index === null || answer.chosen_index !== question.correct_index) return 0;
+  return question.xp;
+}
+
+export function calcTotalFlatQuizXP(questions: QuizQuestion[], answers: QuizAnswer[]): number {
+  return answers.reduce((total, answer) => {
+    const question = questions[answer.question_index];
+    if (!question) return total;
+    return total + calcFlatQuestionXP(question, answer);
+  }, 0);
+}

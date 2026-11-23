@@ -1,5 +1,6 @@
 import { createServerClient } from "@/lib/supabase-server";
 import { xpToLevel } from "@/lib/levels";
+import { isBuildWithAI } from "@/lib/course-type";
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
@@ -17,12 +18,12 @@ export async function GET(request: NextRequest) {
   // Resolve the cohort by its join code (case-insensitive).
   const { data: cohort } = await supabase
     .from("cohorts")
-    .select("id, name, join_code, active_session_id, max_team_members")
+    .select("id, name, join_code, active_session_id, max_team_members, course_type")
     .eq("join_code", cohortCode.toUpperCase())
     .maybeSingle();
 
   if (!cohort) {
-    return NextResponse.json({ teams: [], session: null, cohort: null });
+    return NextResponse.json({ teams: [], students: [], session: null, cohort: null });
   }
 
   // The cohort's current session (sessions are per-cohort now).
@@ -34,6 +35,70 @@ export async function GET(request: NextRequest) {
         .eq("session_number", cohort.active_session_id)
         .maybeSingle()
     : { data: null };
+
+  // Build with AI ranks individual students, not teams.
+  if (isBuildWithAI(cohort)) {
+    const { data: students } = await supabase
+      .from("students")
+      .select("id, display_name")
+      .eq("cohort_id", cohort.id);
+
+    const studentIds = (students ?? []).map((s) => s.id);
+
+    const { data: submissions } = studentIds.length
+      ? await supabase
+          .from("submissions")
+          .select("student_id, xp_awarded, rating_xp, achievement_id")
+          .in("student_id", studentIds)
+          .in("status", ["auto_approved", "approved"])
+      : { data: [] };
+
+    const { data: grants } = studentIds.length
+      ? await supabase
+          .from("manual_xp_grants")
+          .select("student_id, xp")
+          .in("student_id", studentIds)
+      : { data: [] };
+
+    const { data: sessionAchievements } = session
+      ? await supabase
+          .from("achievements")
+          .select("id")
+          .eq("cohort_id", cohort.id)
+          .eq("session_number", session.session_number)
+      : { data: [] };
+    const sessionAchievementIds = new Set((sessionAchievements ?? []).map((a) => a.id));
+
+    const studentRows = (students ?? []).map((s) => {
+      const subs = (submissions ?? []).filter((sub) => sub.student_id === s.id);
+      const studentGrants = (grants ?? []).filter((g) => g.student_id === s.id);
+      const totalXp =
+        subs.reduce((sum, sub) => sum + sub.xp_awarded + sub.rating_xp, 0) +
+        studentGrants.reduce((sum, g) => sum + g.xp, 0);
+      const sessionXp = subs
+        .filter((sub) => sessionAchievementIds.has(sub.achievement_id))
+        .reduce((sum, sub) => sum + sub.xp_awarded + sub.rating_xp, 0);
+      const levelInfo = xpToLevel(totalXp);
+      return {
+        studentId: s.id,
+        name: s.display_name,
+        sessionXp,
+        totalXp,
+        level: levelInfo.level,
+        levelName: levelInfo.name,
+        xpToNext: levelInfo.xpToNext,
+      };
+    });
+
+    studentRows.sort((a, b) => (view === "session" ? b.sessionXp - a.sessionXp : b.totalXp - a.totalXp));
+
+    return NextResponse.json({
+      teams: [],
+      students: studentRows,
+      session,
+      cohort: { name: cohort.name, join_code: cohort.join_code, course_type: cohort.course_type },
+    });
+  }
 
   // Teams in this cohort, with members.
   const { data: teams } = await supabase
@@ -55,7 +120,7 @@ export async function GET(request: NextRequest) {
   }
 
   if (!teams || teams.length === 0) {
-    return NextResponse.json({ teams: [], session, cohort: { name: cohort.name, join_code: cohort.join_code, max_team_members: cohort.max_team_members ?? 3 } });
+    return NextResponse.json({ teams: [], students: [], session, cohort: { name: cohort.name, join_code: cohort.join_code, max_team_members: cohort.max_team_members ?? 3, course_type: cohort.course_type } });
   }
 
   const teamIds = teams.map((t) => t.id);
@@ -120,7 +185,8 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     teams: rows,
+    students: [],
     session,
-    cohort: { name: cohort.name, join_code: cohort.join_code, max_team_members: cohort.max_team_members ?? 3 },
+    cohort: { name: cohort.name, join_code: cohort.join_code, max_team_members: cohort.max_team_members ?? 3, course_type: cohort.course_type },
   });
 }

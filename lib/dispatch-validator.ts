@@ -14,7 +14,7 @@ export async function runValidator(
   achievement: Achievement,
   proofData: Record<string, unknown>,
   screenshotUrl: string | null,
-  teamId: string
+  teamId: string | null
 ): Promise<ValidationResult> {
   const config = achievement.proof_config;
 

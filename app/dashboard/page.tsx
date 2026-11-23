@@ -1,6 +1,7 @@
 import { requireAuth } from "@/lib/require-auth";
 import { createServerClient } from "@/lib/supabase-server";
 import { getTeamXP } from "@/lib/team-xp";
+import { isBuildWithAI } from "@/lib/course-type";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import PendingPoller from "@/components/PendingPoller";
@@ -10,6 +11,7 @@ import Image from "next/image";
 import TeamChat from "@/components/TeamChat";
 import DashboardScrollManager from "@/components/DashboardScrollManager";
 import BonusToaster from "@/components/BonusToaster";
+import BuildWithAIDashboard from "@/components/BuildWithAIDashboard";
 
 const LEVEL_GRADIENTS: Record<string, string> = {
   "Builder":          "from-slate-400 to-slate-500",
@@ -30,6 +32,16 @@ export default async function DashboardPage() {
     .select("*, teams(*)")
     .eq("id", user.id)
     .single();
+
+  // Build with AI has no teams at all — resolve its cohort first so we can
+  // branch before the classic "you need a team" redirect ever applies.
+  const { data: cohortForBranch } = student?.cohort_id
+    ? await supabase.from("cohorts").select("course_type").eq("id", student.cohort_id).maybeSingle()
+    : { data: null };
+
+  if (cohortForBranch && isBuildWithAI(cohortForBranch)) {
+    return <BuildWithAIDashboard studentId={user.id} />;
+  }
 
   if (!student?.team_id) redirect("/team-setup");
 

@@ -18,10 +18,21 @@ type TeamRow = {
   xpToNext: number | null;
 };
 
+type StudentRow = {
+  studentId: string;
+  name: string;
+  sessionXp: number;
+  totalXp: number;
+  level: number;
+  levelName: string;
+  xpToNext: number | null;
+};
+
 type LeaderboardData = {
   teams: TeamRow[];
+  students: StudentRow[];
   session: { session_number: number; title: string } | null;
-  cohort: { name: string; join_code: string; max_team_members?: number } | null;
+  cohort: { name: string; join_code: string; max_team_members?: number; course_type?: "classic" | "build_with_ai" } | null;
 };
 
 const RANK_COLORS = [
@@ -66,7 +77,9 @@ function LeaderboardInner({ code }: { code: string }) {
     if (!res.ok) return;
     const newData: LeaderboardData = await res.json();
 
-    const newOrder = newData.teams.map((t) => t.teamId);
+    const newOrder = newData.students.length > 0
+      ? newData.students.map((s) => s.studentId)
+      : newData.teams.map((t) => t.teamId);
     const prev = prevOrderRef.current;
     if (prev.length > 0) {
       const movers = newOrder.filter(
@@ -126,8 +139,63 @@ function LeaderboardInner({ code }: { code: string }) {
           </button>
         </div>
 
-        {/* Teams */}
-        {data.teams.length === 0 ? (
+        {/* Build with AI — individual students, no teams */}
+        {data.cohort?.course_type === "build_with_ai" ? (
+          data.students.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center">
+              <p className="text-white/30 text-2xl">No students yet.</p>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4 flex-1">
+              {data.students.map((student, idx) => {
+                const isHighlighted = highlightedIds.has(student.studentId);
+                const xp = view === "session" ? student.sessionXp : student.totalXp;
+
+                return (
+                  <div
+                    key={student.studentId}
+                    className={`rounded-2xl px-8 py-5 border transition-all duration-500 ${
+                      isHighlighted
+                        ? "border-indigo-400/60 scale-[1.01]"
+                        : idx === 0
+                        ? "border-yellow-500/30"
+                        : "border-white/10"
+                    }`}
+                    style={{
+                      background: isHighlighted
+                        ? "rgba(99,102,241,0.25)"
+                        : idx === 0
+                        ? "rgba(255,255,255,0.15)"
+                        : "rgba(30,27,75,0.75)",
+                      backdropFilter: idx === 0 ? "blur(20px)" : undefined,
+                    }}
+                  >
+                    <div className="flex items-center gap-6">
+                      <span className={`text-5xl font-black w-16 text-center shrink-0 ${RANK_COLORS[idx] ?? "text-white/30"}`}>
+                        {idx + 1}
+                      </span>
+
+                      <div className="flex-1 min-w-0">
+                        <p className="text-2xl font-bold truncate">{student.name}</p>
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium border border-white/10 ${LEVEL_COLORS[student.levelName] ?? "bg-white/10 text-white/50"}`}>
+                          {student.levelName}
+                        </span>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <p className="text-4xl font-black text-white">{xp}</p>
+                        <p className="text-sm text-white/40">XP</p>
+                        {view === "total" && (
+                          <p className="text-xs text-white/25 mt-1">{student.sessionXp} this session</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : data.teams.length === 0 ? (
           <div className="flex-1 flex items-center justify-center">
             <p className="text-white/30 text-2xl">No teams yet.</p>
           </div>

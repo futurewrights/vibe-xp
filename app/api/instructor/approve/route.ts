@@ -1,6 +1,7 @@
 import { createServerClient } from "@/lib/supabase-server";
 import { applyTeamMultiplier } from "@/lib/team-xp";
 import { rerankAchievement } from "@/lib/rank-bonus";
+import { isBuildWithAI } from "@/lib/course-type";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
@@ -30,6 +31,11 @@ export async function POST(request: Request) {
 
   const ach = submission.achievements as unknown as { xp: number; cohort_id: string } | null;
 
+  const { data: cohort } = ach?.cohort_id
+    ? await supabase.from("cohorts").select("course_type, max_team_members").eq("id", ach.cohort_id).maybeSingle()
+    : { data: null };
+  const buildWithAI = !!cohort && isBuildWithAI(cohort);
+
   if (action === "retract") {
     // Keep the row (so it stays visible, tagged "Retracted"), just strip its XP
     // and rank. It leaves the confirmed set, so others re-rank up. The student
@@ -41,7 +47,7 @@ export async function POST(request: Request) {
     if (retractError) {
       return NextResponse.json({ error: retractError.message }, { status: 500 });
     }
-    if (ach?.cohort_id) await rerankAchievement(supabase, submission.achievement_id, ach.cohort_id);
+    if (!buildWithAI && ach?.cohort_id) await rerankAchievement(supabase, submission.achievement_id, ach.cohort_id);
 
     await supabase.from("instructor_actions").insert({
       instructor_email: "instructor",
@@ -59,20 +65,12 @@ export async function POST(request: Request) {
 
   // Base XP only here; the rank bonus (by submit order) is added by the re-rank.
   let xpAwarded = baseXp;
-  if (action === "approve" && baseXp > 0) {
+  if (action === "approve" && baseXp > 0 && !buildWithAI) {
     const { count: memberCount } = await supabase
       .from("team_members")
       .select("*", { count: "exact", head: true })
       .eq("team_id", submission.team_id);
-    let maxTeamMembers = 3;
-    if (ach?.cohort_id) {
-      const { data: cohortLimits } = await supabase
-        .from("cohorts")
-        .select("max_team_members")
-        .eq("id", ach.cohort_id)
-        .single();
-      maxTeamMembers = cohortLimits?.max_team_members ?? 3;
-    }
+    const maxTeamMembers = cohort?.max_team_members ?? 3;
     xpAwarded = applyTeamMultiplier(baseXp, memberCount ?? 1, maxTeamMembers);
   }
 
@@ -95,7 +93,8 @@ export async function POST(request: Request) {
 
   // Re-rank: approving adds this submission (and may bump later submitters down);
   // rejecting removes it from the confirmed set (others move up).
-  if (ach?.cohort_id) await rerankAchievement(supabase, submission.achievement_id, ach.cohort_id);
+  // Build with AI has no speed-rank bonus, so there's nothing to re-rank.
+  if (!buildWithAI && ach?.cohort_id) await rerankAchievement(supabase, submission.achievement_id, ach.cohort_id);
 
   await supabase.from("instructor_actions").insert({
     instructor_email: "instructor",

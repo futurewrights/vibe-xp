@@ -8,16 +8,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
-  const { team_id, xp, reason } = await request.json();
+  const { team_id, student_id, xp, reason } = await request.json();
 
-  if (!team_id || xp === undefined || !reason) {
+  if ((!team_id && !student_id) || (team_id && student_id)) {
+    return NextResponse.json({ error: "Grant exactly one of team_id or student_id." }, { status: 400 });
+  }
+  if (xp === undefined || !reason) {
     return NextResponse.json({ error: "Missing fields." }, { status: 400 });
   }
 
   const supabase = createServerClient();
 
   const { error } = await supabase.from("manual_xp_grants").insert({
-    team_id,
+    team_id: team_id ?? null,
+    student_id: student_id ?? null,
     xp,
     reason,
     granted_by: "instructor",
@@ -29,7 +33,7 @@ export async function POST(request: Request) {
 
   await supabase.from("instructor_actions").insert({
     instructor_email: "instructor",
-    team_id,
+    team_id: team_id ?? null,
     action: xp >= 0 ? "grant_xp" : "deduct_xp",
     xp_delta: xp,
     note: reason,

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { redirectAfterSubmit } from "@/lib/submit-redirect";
-import { calcQuestionXP, calcTotalQuizXP, QuizQuestion, QuizAnswer } from "@/lib/quiz-xp";
+import { calcQuestionXP, calcTotalQuizXP, calcFlatQuestionXP, calcTotalFlatQuizXP, QuizQuestion, QuizAnswer } from "@/lib/quiz-xp";
 
 const TIMER_SECONDS = 60;
 const RADIUS = 40;
@@ -14,10 +14,14 @@ type Phase = "ready" | "question" | "submitting" | "review";
 export default function QuizForm({
   achievementSlug,
   questions,
+  flatScoring = false,
 }: {
   achievementSlug: string;
   questions: QuizQuestion[];
+  flatScoring?: boolean;
 }) {
+  const questionXP = flatScoring ? calcFlatQuestionXP : calcQuestionXP;
+  const totalQuizXP = flatScoring ? calcTotalFlatQuizXP : calcTotalQuizXP;
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("ready");
   const [questionIndex, setQuestionIndex] = useState(0);
@@ -74,7 +78,7 @@ export default function QuizForm({
       startTimer();
     } else {
       // All questions answered — calculate XP and submit to API
-      const xp = calcTotalQuizXP(questions, updatedAnswers);
+      const xp = totalQuizXP(questions, updatedAnswers);
       setTotalXP(xp);
       submitToAPI(updatedAnswers, xp);
     }
@@ -127,7 +131,8 @@ export default function QuizForm({
       <div className="flex flex-col gap-4">
         {error && <p className="text-red-400 text-sm">{error}</p>}
         <p className="text-white/50 text-sm">
-          {questions.length} question{questions.length !== 1 ? "s" : ""} · 60 seconds each · answer faster for more XP
+          {questions.length} question{questions.length !== 1 ? "s" : ""} · 60 seconds each
+          {flatScoring ? " · one attempt, no retries" : " · answer faster for more XP"}
         </p>
         <button
           onClick={startQuiz}
@@ -161,7 +166,7 @@ export default function QuizForm({
           {questions.map((q, qi) => {
             const answer = answers[qi];
             const unanswered = answer?.chosen_index === null;
-            const earned = calcQuestionXP(q, answer);
+            const earned = questionXP(q, answer);
 
             return (
               <div key={qi} className="border border-white/15 rounded-xl p-4"

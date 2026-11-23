@@ -13,6 +13,7 @@ import PendingPoller from "@/components/PendingPoller";
 import DarkBackground from "@/components/DarkBackground";
 import BonusToaster from "@/components/BonusToaster";
 import { QuizQuestion } from "@/lib/quiz-xp";
+import { isBuildWithAI } from "@/lib/course-type";
 
 export default async function AchievementPage({
   params,
@@ -29,12 +30,21 @@ export default async function AchievementPage({
     .eq("id", user.id)
     .single();
 
-  if (!student?.team_id) redirect("/team-setup");
+  if (!student) redirect("/login");
 
-  const { count: memberCount } = await supabase
-    .from("team_members")
-    .select("*", { count: "exact", head: true })
-    .eq("team_id", student.team_id);
+  const { data: cohort } = student?.cohort_id
+    ? await supabase.from("cohorts").select("course_type").eq("id", student.cohort_id).maybeSingle()
+    : { data: null };
+  const buildWithAI = !!cohort && isBuildWithAI(cohort);
+
+  if (!buildWithAI && !student?.team_id) redirect("/team-setup");
+
+  const { count: memberCount } = buildWithAI
+    ? { count: null }
+    : await supabase
+        .from("team_members")
+        .select("*", { count: "exact", head: true })
+        .eq("team_id", student.team_id as string);
 
   // Achievements are per-cohort: scope the lookup to the student's cohort.
   const { data: achievement } = await supabase
@@ -56,12 +66,14 @@ export default async function AchievementPage({
     .eq("achievement_id", achievement.id)
     .maybeSingle();
 
-  const { data: teamSubs } = await supabase
-    .from("submissions")
-    .select("student_id")
-    .eq("team_id", student.team_id)
-    .eq("achievement_id", achievement.id)
-    .in("status", ["auto_approved", "approved"]);
+  const { data: teamSubs } = buildWithAI
+    ? { data: [] }
+    : await supabase
+        .from("submissions")
+        .select("student_id")
+        .eq("team_id", student.team_id as string)
+        .eq("achievement_id", achievement.id)
+        .in("status", ["auto_approved", "approved"]);
 
   const teamDoneCount = (teamSubs ?? []).length;
 
@@ -93,6 +105,7 @@ export default async function AchievementPage({
           <QuizForm
             achievementSlug={slug}
             questions={(config.questions as QuizQuestion[]) ?? []}
+            flatScoring={buildWithAI}
           />
         );
       case "instructor_flag": {

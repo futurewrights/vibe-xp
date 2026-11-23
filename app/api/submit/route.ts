@@ -4,7 +4,8 @@ import { runValidator } from "@/lib/dispatch-validator";
 import { applyTeamMultiplier } from "@/lib/team-xp";
 import { rerankAchievement } from "@/lib/rank-bonus";
 import { Achievement } from "@/lib/types";
-import { calcTotalQuizXP, QuizQuestion, QuizAnswer } from "@/lib/quiz-xp";
+import { calcTotalQuizXP, calcTotalFlatQuizXP, QuizQuestion, QuizAnswer } from "@/lib/quiz-xp";
+import { isBuildWithAI } from "@/lib/course-type";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
@@ -30,25 +31,33 @@ export async function POST(request: Request) {
     .eq("id", user.id)
     .single();
 
-  if (!student?.team_id) {
+  if (!student) {
+    return NextResponse.json({ error: "Student profile not found." }, { status: 404 });
+  }
+
+  const { data: cohort } = await supabase
+    .from("cohorts")
+    .select("course_type, max_team_members")
+    .eq("id", student.cohort_id)
+    .single();
+  const buildWithAI = !!cohort && isBuildWithAI(cohort);
+
+  if (!buildWithAI && !student?.team_id) {
     return NextResponse.json({ error: "You're not on a team yet." }, { status: 400 });
   }
 
-  const teamId = student.team_id;
+  const teamId = buildWithAI ? null : student.team_id;
 
   // Team size at this moment — used for fairness multiplier (relative to the
-  // cohort's configured max team size)
-  const { count: memberCount } = await supabase
-    .from("team_members")
-    .select("*", { count: "exact", head: true })
-    .eq("team_id", teamId);
+  // cohort's configured max team size). Build with AI has no teams at all.
+  const { count: memberCount } = buildWithAI
+    ? { count: null }
+    : await supabase
+        .from("team_members")
+        .select("*", { count: "exact", head: true })
+        .eq("team_id", teamId as string);
 
-  const { data: cohortLimits } = await supabase
-    .from("cohorts")
-    .select("max_team_members")
-    .eq("id", student.cohort_id)
-    .single();
-  const maxTeamMembers = cohortLimits?.max_team_members ?? 3;
+  const maxTeamMembers = cohort?.max_team_members ?? 3;
 
   // Load achievement (per-cohort: scope to the student's cohort)
   const { data: achievement } = await supabase
@@ -93,7 +102,8 @@ export async function POST(request: Request) {
   let xpAwarded: number;
   // Auto-graded submissions are confirmed now; the rank bonus is assigned by
   // the re-rank pass below (by submitted_at). instructor_flag waits for approval.
-  const isConfirmingNow = !isInstructorFlag && validationResult.valid;
+  // Build with AI has no speed-rank bonus, so it never needs re-ranking.
+  const isConfirmingNow = !buildWithAI && !isInstructorFlag && validationResult.valid;
 
   if (isInstructorFlag) {
     status = "pending";
@@ -104,12 +114,15 @@ export async function POST(request: Request) {
     if (isQuiz) {
       const config = achievement.proof_config as { questions: QuizQuestion[] };
       const answers = (proof_data?.answers ?? []) as QuizAnswer[];
-      baseXp = calcTotalQuizXP(config.questions ?? [], answers);
+      baseXp = buildWithAI
+        ? calcTotalFlatQuizXP(config.questions ?? [], answers)
+        : calcTotalQuizXP(config.questions ?? [], answers);
     } else {
       baseXp = achievement.xp;
     }
-    // Base only here; rerankAchievement adds the rank bonus.
-    xpAwarded = applyTeamMultiplier(baseXp, memberCount ?? 1, maxTeamMembers);
+    // Base only here; rerankAchievement adds the rank bonus (classic only).
+    // Build with AI has no team multiplier either — base XP is the final XP.
+    xpAwarded = buildWithAI ? baseXp : applyTeamMultiplier(baseXp, memberCount ?? 1, maxTeamMembers);
   } else {
     return NextResponse.json({ error: validationResult.reason }, { status: 422 });
   }
