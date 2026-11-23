@@ -105,6 +105,13 @@ const HELP_LABELS: Record<string, string> = {
   showed_how: "Showed how",
   did_it: "Did it for them",
 };
+const CRITERIA_LABELS: Record<number, string> = {
+  1: "Working product",
+  2: "Understanding",
+  3: "Leading the AI",
+  4: "Judging AI's work",
+  5: "Testing & fixing",
+};
 
 type TeamInfo = {
   id: string;
@@ -2443,22 +2450,17 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
               ))}
             </select>
             <div className="flex items-center gap-2">
-              <span className="text-xs text-zinc-500 shrink-0">Criterion</span>
-              <div className="flex gap-1 flex-wrap">
+              <label className="text-xs text-zinc-500 shrink-0 w-20">Criterion</label>
+              <select
+                value={observeForm.criterion}
+                onChange={(e) => setObserveForm((p) => ({ ...p, criterion: e.target.value }))}
+                className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
+              >
+                <option value="" disabled>Choose one…</option>
                 {[1, 2, 3, 4, 5].map((c) => (
-                  <button
-                    key={c}
-                    onClick={() => setObserveForm((p) => ({ ...p, criterion: String(c) }))}
-                    className={`w-8 h-8 rounded-lg text-xs font-semibold border transition-colors ${
-                      observeForm.criterion === String(c)
-                        ? "bg-indigo-700 border-indigo-600 text-white"
-                        : "bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    {c}
-                  </button>
+                  <option key={c} value={c}>{c} — {CRITERIA_LABELS[c]}</option>
                 ))}
-              </div>
+              </select>
             </div>
             <div className="flex items-center gap-2">
               <label className="text-xs text-zinc-500 shrink-0 w-20">Level</label>
@@ -2549,7 +2551,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                       <p>Idea source: {s.ideaSource.me} me · {s.ideaSource.ai} AI · {s.ideaSource.both} both</p>
                       <p>Quiz scores: {s.quizScores.length === 0 ? "none yet" : s.quizScores.map((q) => `${q.title} (+${q.xp})`).join(", ")}</p>
                       <p>Catches: {s.catchesCount}</p>
-                      <p>Ratings by criterion: {Object.keys(s.ratingsByCriterion).length === 0 ? "none yet" : Object.entries(s.ratingsByCriterion).map(([c, n]) => `C${c}: ${n}`).join(", ")}</p>
+                      <p>Ratings by criterion: {Object.keys(s.ratingsByCriterion).length === 0 ? "none yet" : Object.entries(s.ratingsByCriterion).map(([c, n]) => `${CRITERIA_LABELS[Number(c)] ?? `C${c}`}: ${n}`).join(", ")}</p>
                     </div>
                   )}
                 </div>
