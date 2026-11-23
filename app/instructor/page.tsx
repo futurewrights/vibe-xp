@@ -166,7 +166,7 @@ export default async function InstructorPage() {
   const { data: achievementRows } = activeSession
     ? await supabase
         .from("achievements")
-        .select("id, title, description, xp, is_secret, sort_order, block_number, is_unlocked, proof_type, proof_config, activity_code, activity_type, ai_use")
+        .select("id, title, description, xp, is_secret, sort_order, block_number, is_unlocked, proof_type, proof_config, activity_code, activity_type, ai_use, criteria_tags")
         .eq("cohort_id", cohort.id)
         .eq("session_number", activeSession.session_number)
         .eq("is_active", true)
@@ -196,6 +196,7 @@ export default async function InstructorPage() {
     activity_code: a.activity_code ?? null,
     activity_type: a.activity_type ?? null,
     ai_use: a.ai_use ?? null,
+    criteria_tags: a.criteria_tags ?? null,
   }));
 
   // ── Build with AI: no teams, so submissions are scoped by the cohort's own
@@ -208,6 +209,7 @@ export default async function InstructorPage() {
     achievement_title: string;
     achievement_xp: number;
     activity_code?: string | null;
+    criteria_tags?: number[] | null;
     proof_type: string;
     proof_data: Record<string, unknown>;
     proof_config: Record<string, unknown>;
@@ -220,6 +222,7 @@ export default async function InstructorPage() {
     student_name: string;
     achievement_title: string;
     activity_code?: string | null;
+    criteria_tags?: number[] | null;
     part: string;
     part_label: string;
     evidence: Record<string, unknown>;
@@ -257,6 +260,7 @@ export default async function InstructorPage() {
     achievement_title: string;
     achievement_xp: number;
     activity_code?: string | null;
+    criteria_tags?: number[] | null;
     proof_type: string;
     proof_data: Record<string, unknown>;
     proof_config: Record<string, unknown>;
@@ -268,7 +272,7 @@ export default async function InstructorPage() {
   if (buildWithAI) {
     const { data: cohortAchRows } = await supabase
       .from("achievements")
-      .select("id, title, xp, proof_type, proof_config, activity_type, activity_code")
+      .select("id, title, xp, proof_type, proof_config, activity_type, activity_code, criteria_tags")
       .eq("cohort_id", cohort.id);
     const achById = new Map((cohortAchRows ?? []).map((a) => [a.id, a]));
     const achIds = (cohortAchRows ?? []).map((a) => a.id);
@@ -299,6 +303,7 @@ export default async function InstructorPage() {
         achievement_title: ach.title,
         achievement_xp: ach.xp,
         activity_code: ach.activity_code,
+        criteria_tags: ach.criteria_tags,
         proof_type: ach.proof_type,
         proof_data: s.proof_data as Record<string, unknown>,
         proof_config: (ach.proof_config ?? {}) as Record<string, unknown>,
@@ -318,6 +323,7 @@ export default async function InstructorPage() {
           achievement_title: ach.title,
           achievement_xp: ach.xp,
           activity_code: ach.activity_code,
+          criteria_tags: ach.criteria_tags,
           proof_type: ach.proof_type,
           proof_data: s.proof_data as Record<string, unknown>,
           proof_config: (ach.proof_config ?? {}) as Record<string, unknown>,
@@ -337,6 +343,7 @@ export default async function InstructorPage() {
             student_name: studentName,
             achievement_title: ach.title,
             activity_code: ach.activity_code,
+            criteria_tags: ach.criteria_tags,
             part: "explain",
             part_label: "Explain",
             evidence: s.proof_data as Record<string, unknown>,
@@ -361,6 +368,7 @@ export default async function InstructorPage() {
             student_name: studentName,
             achievement_title: ach.title,
             activity_code: ach.activity_code,
+            criteria_tags: ach.criteria_tags,
             part: p.part,
             part_label: p.label,
             evidence: s.proof_data as Record<string, unknown>,

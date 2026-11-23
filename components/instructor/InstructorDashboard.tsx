@@ -16,6 +16,7 @@ type PendingSubmission = {
   achievement_title: string;
   achievement_xp: number;
   activity_code?: string | null;
+  criteria_tags?: number[] | null;
   proof_type: string;
   proof_data: Record<string, unknown>;
   proof_config: Record<string, unknown>;
@@ -149,6 +150,7 @@ type BwaiPendingApproval = {
   achievement_title: string;
   achievement_xp: number;
   activity_code?: string | null;
+  criteria_tags?: number[] | null;
   proof_type: string;
   proof_data: Record<string, unknown>;
   proof_config: Record<string, unknown>;
@@ -162,6 +164,7 @@ type BwaiRatingQueueItem = {
   student_name: string;
   achievement_title: string;
   activity_code?: string | null;
+  criteria_tags?: number[] | null;
   part: string;
   part_label: string;
   evidence: Record<string, unknown>;
@@ -307,6 +310,7 @@ type AchievementRow = {
   activity_code?: string | null;
   activity_type?: string | null;
   ai_use?: string | null;
+  criteria_tags?: number[] | null;
 };
 
 type CohortStudent = { id: string; name: string; team_name: string | null };
@@ -464,6 +468,15 @@ function SubmissionGroups({
                   })()}
                 </div>
                 {renderActions(s)}
+                {s.criteria_tags && s.criteria_tags.length > 0 && (
+                  <div className="flex items-center gap-1.5 flex-wrap mt-3 pt-3 border-t border-zinc-800">
+                    {s.criteria_tags.map((c) => (
+                      <span key={c} className="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                        {c} — {CRITERIA_LABELS[c] ?? `C${c}`}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -1797,6 +1810,15 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                                       )}
                                     </div>
                                     <p className="text-xs text-zinc-500 mt-0.5 truncate">{ach.description}</p>
+                                    {ach.criteria_tags && ach.criteria_tags.length > 0 && (
+                                      <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                                        {ach.criteria_tags.map((c) => (
+                                          <span key={c} className="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                            {c} — {CRITERIA_LABELS[c] ?? `C${c}`}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
                                   </div>
                                   <button
                                     disabled={achBusy === ach.id}
@@ -2390,6 +2412,15 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                           className="mt-2 h-20 rounded-lg border border-zinc-700 cursor-zoom-in"
                         />
                       )}
+                      {s.criteria_tags && s.criteria_tags.length > 0 && (
+                        <div className="flex items-center gap-1.5 flex-wrap mt-3 pt-3 border-t border-zinc-800">
+                          {s.criteria_tags.map((c) => (
+                            <span key={c} className="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                              {c} — {CRITERIA_LABELS[c] ?? `C${c}`}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -2463,6 +2494,15 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                             {ratingBusy === key ? "Saving…" : item.existing_rating ? "Update rating" : "Save rating"}
                           </button>
                         </div>
+                        {item.criteria_tags && item.criteria_tags.length > 0 && (
+                          <div className="flex items-center gap-1.5 flex-wrap mt-3 pt-3 border-t border-zinc-800">
+                            {item.criteria_tags.map((c) => (
+                              <span key={c} className="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">
+                                {c} — {CRITERIA_LABELS[c] ?? `C${c}`}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
