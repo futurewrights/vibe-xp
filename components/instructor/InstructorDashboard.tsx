@@ -2491,16 +2491,19 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
               placeholder="One concrete example"
               className="bg-zinc-800 text-white rounded-lg px-3 py-2 text-sm outline-none border border-zinc-700"
             />
-            <select
-              value={observeForm.next_day_flag}
-              onChange={(e) => setObserveForm((p) => ({ ...p, next_day_flag: e.target.value }))}
-              className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
-            >
-              <option value="">Next-day flag…</option>
-              <option value="needs_support">Needs support</option>
-              <option value="ready">Ready</option>
-              <option value="ready_for_stretch">Ready for stretch</option>
-            </select>
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-zinc-500 shrink-0 w-20">Next-day flag</label>
+              <select
+                value={observeForm.next_day_flag}
+                onChange={(e) => setObserveForm((p) => ({ ...p, next_day_flag: e.target.value }))}
+                className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
+              >
+                <option value="">No flag</option>
+                <option value="needs_support">Needs support</option>
+                <option value="ready">Ready</option>
+                <option value="ready_for_stretch">Ready for stretch</option>
+              </select>
+            </div>
             <input
               value={observeForm.observer}
               onChange={(e) => setObserveForm((p) => ({ ...p, observer: e.target.value }))}
