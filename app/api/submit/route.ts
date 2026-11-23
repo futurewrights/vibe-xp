@@ -87,10 +87,31 @@ export async function POST(request: Request) {
     );
   }
 
+  // build_log: the Before was saved earlier (and can never be edited —
+  // enforced by a DB trigger on build_log_befores) via a separate endpoint.
+  // Copy it into proof_data here so the submission is self-contained and the
+  // validator can stay a pure function (no DB access of its own).
+  const mergedProofData = { ...(proof_data ?? {}) };
+  if (achievement.proof_type === "build_log") {
+    const { data: before } = await supabase
+      .from("build_log_befores")
+      .select("before")
+      .eq("student_id", user.id)
+      .eq("achievement_id", achievement.id)
+      .maybeSingle();
+    if (!before) {
+      return NextResponse.json(
+        { error: "Save your Before first — it has to lock in before you can submit After." },
+        { status: 400 }
+      );
+    }
+    mergedProofData.before = before.before;
+  }
+
   // Run validator
   const validationResult = await runValidator(
     achievement as Achievement,
-    proof_data ?? {},
+    mergedProofData,
     screenshot_url ?? null,
     teamId
   );
@@ -131,7 +152,7 @@ export async function POST(request: Request) {
   const { error: insertError } = existing
     ? await supabase.from("submissions").update({
         student_id: user.id,
-        proof_data: proof_data ?? {},
+        proof_data: mergedProofData,
         screenshot_url: screenshot_url ?? null,
         status,
         xp_awarded: xpAwarded,
@@ -143,7 +164,7 @@ export async function POST(request: Request) {
         team_id: teamId,
         student_id: user.id,
         achievement_id: achievement.id,
-        proof_data: proof_data ?? {},
+        proof_data: mergedProofData,
         screenshot_url: screenshot_url ?? null,
         status,
         xp_awarded: xpAwarded,

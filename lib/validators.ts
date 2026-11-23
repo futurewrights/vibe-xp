@@ -81,6 +81,42 @@ export function validateQuiz(proofData: Record<string, unknown>, config: Record<
   return { valid: true };
 }
 
+// build_log: Before is fetched by app/api/submit/route.ts (from
+// build_log_befores) and copied into proofData.before before this runs, so
+// the function itself stays pure — it never touches the database directly.
+export function validateBuildLog(
+  proofData: Record<string, unknown>,
+  screenshotUrl: string | null,
+  config: Record<string, unknown>
+): ValidationResult {
+  const before = proofData.before as Record<string, unknown> | undefined;
+  if (!before) {
+    return { valid: false, reason: "Save your Before first — it has to lock in before you can submit After." };
+  }
+
+  const after = proofData.after as { result?: string; action?: string; because?: string } | undefined;
+  if (!after?.result || !after?.action) {
+    return { valid: false, reason: "Fill in your After — what happened, and what you did about it." };
+  }
+  if ((after.result === "partly" || after.result === "didnt_match") && !after.because?.trim()) {
+    return { valid: false, reason: "Say why in \"because\" — required when it didn't fully match." };
+  }
+
+  if (config.require_screenshot !== false && !screenshotUrl) {
+    return { valid: false, reason: "Screenshot is required." };
+  }
+
+  const explainConfig = config.explain as { template?: string } | undefined;
+  if (explainConfig) {
+    const explain = proofData.explain as { answer?: string } | undefined;
+    if (!explain?.answer?.trim()) {
+      return { valid: false, reason: "Fill in the Explain blanks." };
+    }
+  }
+
+  return { valid: true };
+}
+
 export function validateComposite(
   proofData: Record<string, unknown>,
   screenshotUrl: string | null,

@@ -9,6 +9,7 @@ import ChecklistForm from "@/components/proof-forms/ChecklistForm";
 import FieldsForm from "@/components/proof-forms/FieldsForm";
 import CompositeForm from "@/components/proof-forms/CompositeForm";
 import QuizForm from "@/components/proof-forms/QuizForm";
+import BuildLogForm from "@/components/proof-forms/BuildLogForm";
 import PendingPoller from "@/components/PendingPoller";
 import DarkBackground from "@/components/DarkBackground";
 import BonusToaster from "@/components/BonusToaster";
@@ -108,6 +109,8 @@ export default async function AchievementPage({
             flatScoring={buildWithAI}
           />
         );
+      case "build_log":
+        return <BuildLogForm achievementSlug={slug} config={config} />;
       case "instructor_flag": {
         const formType = (config.form_type as string) ?? "screenshot";
         switch (formType) {

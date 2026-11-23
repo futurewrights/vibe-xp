@@ -8,6 +8,7 @@ import {
   validateFields,
   validateComposite,
   validateQuiz,
+  validateBuildLog,
 } from "@/lib/validators";
 
 export async function runValidator(
@@ -33,6 +34,8 @@ export async function runValidator(
       return validateComposite(proofData, screenshotUrl, config);
     case "quiz":
       return validateQuiz(proofData, config);
+    case "build_log":
+      return validateBuildLog(proofData, screenshotUrl, config);
     case "instructor_flag":
       // Always valid — lands in pending queue for instructor review
       return { valid: true };
