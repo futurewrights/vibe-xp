@@ -2380,20 +2380,18 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                           />
                         )}
                         <div className="flex flex-col gap-2 mt-3 border-t border-zinc-800 pt-3">
-                          <div className="flex gap-2 flex-wrap">
-                            {["not_yet", "guided", "independent", "adaptive"].map((lvl) => (
-                              <button
-                                key={lvl}
-                                onClick={() => setRatingDraft(item, { level: lvl })}
-                                className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
-                                  draft.level === lvl
-                                    ? "bg-indigo-700 border-indigo-600 text-white"
-                                    : "bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-white"
-                                }`}
-                              >
-                                {LEVEL_LABELS[lvl]}
-                              </button>
-                            ))}
+                          <div className="flex items-center gap-2">
+                            <label className="text-xs text-zinc-500 shrink-0">Level</label>
+                            <select
+                              value={draft.level}
+                              onChange={(e) => setRatingDraft(item, { level: e.target.value })}
+                              className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
+                            >
+                              <option value="" disabled>Choose one…</option>
+                              {["not_yet", "guided", "independent", "adaptive"].map((lvl) => (
+                                <option key={lvl} value={lvl}>{LEVEL_LABELS[lvl]}</option>
+                              ))}
+                            </select>
                           </div>
                           <div className="flex items-center gap-2">
                             <label className="text-xs text-zinc-500 shrink-0">Help given</label>
@@ -2462,20 +2460,18 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                 ))}
               </div>
             </div>
-            <div className="flex gap-2 flex-wrap">
-              {["not_yet", "guided", "independent", "adaptive"].map((lvl) => (
-                <button
-                  key={lvl}
-                  onClick={() => setObserveForm((p) => ({ ...p, level: lvl }))}
-                  className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
-                    observeForm.level === lvl
-                      ? "bg-indigo-700 border-indigo-600 text-white"
-                      : "bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {LEVEL_LABELS[lvl]}
-                </button>
-              ))}
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-zinc-500 shrink-0">Level</label>
+              <select
+                value={observeForm.level}
+                onChange={(e) => setObserveForm((p) => ({ ...p, level: e.target.value }))}
+                className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
+              >
+                <option value="" disabled>Choose one…</option>
+                {["not_yet", "guided", "independent", "adaptive"].map((lvl) => (
+                  <option key={lvl} value={lvl}>{LEVEL_LABELS[lvl]}</option>
+                ))}
+              </select>
             </div>
             <div className="flex items-center gap-2">
               <label className="text-xs text-zinc-500 shrink-0">Help given</label>
