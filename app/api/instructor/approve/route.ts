@@ -21,7 +21,7 @@ export async function POST(request: Request) {
 
   const { data: submission } = await supabase
     .from("submissions")
-    .select("id, team_id, achievement_id, achievements(xp, cohort_id)")
+    .select("id, team_id, student_id, achievement_id, achievements(xp, cohort_id, proof_type)")
     .eq("id", submission_id)
     .single();
 
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Submission not found." }, { status: 404 });
   }
 
-  const ach = submission.achievements as unknown as { xp: number; cohort_id: string } | null;
+  const ach = submission.achievements as unknown as { xp: number; cohort_id: string; proof_type: string } | null;
 
   const { data: cohort } = ach?.cohort_id
     ? await supabase.from("cohorts").select("course_type, max_team_members").eq("id", ach.cohort_id).maybeSingle()
@@ -48,6 +48,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: retractError.message }, { status: 500 });
     }
     if (!buildWithAI && ach?.cohort_id) await rerankAchievement(supabase, submission.achievement_id, ach.cohort_id);
+
+    // build_log's Before is write-once (DB trigger blocks any UPDATE), so a
+    // retract clears the saved Before too — otherwise the student would be
+    // stuck redoing only After against a Before they can no longer see fit.
+    if (ach?.proof_type === "build_log") {
+      await supabase
+        .from("build_log_befores")
+        .delete()
+        .eq("student_id", submission.student_id)
+        .eq("achievement_id", submission.achievement_id);
+    }
 
     await supabase.from("instructor_actions").insert({
       instructor_email: "instructor",
