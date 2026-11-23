@@ -15,6 +15,7 @@ type PendingSubmission = {
   student_name: string;
   achievement_title: string;
   achievement_xp: number;
+  activity_code?: string | null;
   proof_type: string;
   proof_data: Record<string, unknown>;
   proof_config: Record<string, unknown>;
@@ -147,6 +148,7 @@ type BwaiPendingApproval = {
   student_name: string;
   achievement_title: string;
   achievement_xp: number;
+  activity_code?: string | null;
   proof_type: string;
   proof_data: Record<string, unknown>;
   proof_config: Record<string, unknown>;
@@ -159,6 +161,7 @@ type BwaiRatingQueueItem = {
   student_id: string;
   student_name: string;
   achievement_title: string;
+  activity_code?: string | null;
   part: string;
   part_label: string;
   evidence: Record<string, unknown>;
@@ -379,7 +382,12 @@ function SubmissionGroups({
               <div key={s.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-5">
                 <div className="flex items-start justify-between mb-3">
                   <div>
-                    <p className="font-semibold text-sm">{s.achievement_title}</p>
+                    <p className="font-semibold text-sm flex items-center gap-1.5">
+                      {s.activity_code && (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-zinc-700/60 text-zinc-300 font-mono font-medium">{s.activity_code}</span>
+                      )}
+                      {s.achievement_title}
+                    </p>
                     <p className="text-xs text-zinc-500 mt-0.5">
                       {groupBy !== "student" && <>{s.student_name} · </>}
                       {groupBy !== "team" && s.team_name && <>{s.team_name} · </>}
@@ -2347,7 +2355,12 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                     <div key={s.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
                       <div className="flex items-center justify-between gap-4 mb-2">
                         <div>
-                          <p className="text-sm font-semibold text-white">{s.student_name} — {s.achievement_title}</p>
+                          <p className="text-sm font-semibold text-white flex items-center gap-1.5">
+                            {s.activity_code && (
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-zinc-700/60 text-zinc-300 font-mono font-medium">{s.activity_code}</span>
+                            )}
+                            {s.student_name} — {s.achievement_title}
+                          </p>
                           <p className="text-xs text-zinc-500">+{s.achievement_xp} XP</p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
@@ -2394,7 +2407,10 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                     const draft = getRatingDraft(item);
                     return (
                       <div key={key} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
-                        <p className="text-sm font-semibold text-white mb-1">
+                        <p className="text-sm font-semibold text-white mb-1 flex items-center gap-1.5">
+                          {item.activity_code && (
+                            <span className="text-xs px-1.5 py-0.5 rounded bg-zinc-700/60 text-zinc-300 font-mono font-medium">{item.activity_code}</span>
+                          )}
                           {item.student_name} — {item.achievement_title} <span className="text-zinc-500 font-normal">· {item.part_label}</span>
                         </p>
                         {renderBuildWithAIEvidence(item.evidence).map((line, i) => (

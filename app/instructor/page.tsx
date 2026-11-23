@@ -207,6 +207,7 @@ export default async function InstructorPage() {
     student_name: string;
     achievement_title: string;
     achievement_xp: number;
+    activity_code?: string | null;
     proof_type: string;
     proof_data: Record<string, unknown>;
     proof_config: Record<string, unknown>;
@@ -218,6 +219,7 @@ export default async function InstructorPage() {
     student_id: string;
     student_name: string;
     achievement_title: string;
+    activity_code?: string | null;
     part: string;
     part_label: string;
     evidence: Record<string, unknown>;
@@ -254,6 +256,7 @@ export default async function InstructorPage() {
     student_name: string;
     achievement_title: string;
     achievement_xp: number;
+    activity_code?: string | null;
     proof_type: string;
     proof_data: Record<string, unknown>;
     proof_config: Record<string, unknown>;
@@ -265,7 +268,7 @@ export default async function InstructorPage() {
   if (buildWithAI) {
     const { data: cohortAchRows } = await supabase
       .from("achievements")
-      .select("id, title, xp, proof_type, proof_config, activity_type")
+      .select("id, title, xp, proof_type, proof_config, activity_type, activity_code")
       .eq("cohort_id", cohort.id);
     const achById = new Map((cohortAchRows ?? []).map((a) => [a.id, a]));
     const achIds = (cohortAchRows ?? []).map((a) => a.id);
@@ -295,6 +298,7 @@ export default async function InstructorPage() {
         student_name: studentName,
         achievement_title: ach.title,
         achievement_xp: ach.xp,
+        activity_code: ach.activity_code,
         proof_type: ach.proof_type,
         proof_data: s.proof_data as Record<string, unknown>,
         proof_config: (ach.proof_config ?? {}) as Record<string, unknown>,
@@ -313,6 +317,7 @@ export default async function InstructorPage() {
           student_name: studentName,
           achievement_title: ach.title,
           achievement_xp: ach.xp,
+          activity_code: ach.activity_code,
           proof_type: ach.proof_type,
           proof_data: s.proof_data as Record<string, unknown>,
           proof_config: (ach.proof_config ?? {}) as Record<string, unknown>,
@@ -331,6 +336,7 @@ export default async function InstructorPage() {
             student_id: s.student_id,
             student_name: studentName,
             achievement_title: ach.title,
+            activity_code: ach.activity_code,
             part: "explain",
             part_label: "Explain",
             evidence: s.proof_data as Record<string, unknown>,
@@ -354,6 +360,7 @@ export default async function InstructorPage() {
             student_id: s.student_id,
             student_name: studentName,
             achievement_title: ach.title,
+            activity_code: ach.activity_code,
             part: p.part,
             part_label: p.label,
             evidence: s.proof_data as Record<string, unknown>,
