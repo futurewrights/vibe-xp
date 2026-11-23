@@ -155,7 +155,7 @@ export default function CheckpointForm({
         <div className="flex flex-col gap-3">
           <p className="text-xs font-bold text-white/30 uppercase tracking-widest">Change</p>
           <div className="flex flex-col gap-1">
-            <label className="text-sm font-medium text-white/70">Pick one</label>
+            <label className="text-sm font-medium text-white/70">{config.change?.task_label ?? "Pick one"}</label>
             <div className="flex flex-col gap-2">
               {config.change.tasks.map((t) => (
                 <button

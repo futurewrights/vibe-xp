@@ -1,7 +1,7 @@
 export type CheckpointConfig = {
   show: { prompt: string; options: string[]; require_screenshot?: boolean; xp: number };
   explain: { questions: string[]; xp_each: number };
-  change: { tasks: string[]; xp: number };
+  change: { tasks: string[]; xp: number; task_label?: string };
   allow_extra_changes?: boolean;
 };
 
