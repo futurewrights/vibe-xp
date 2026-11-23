@@ -36,6 +36,76 @@ function formatQuizAnswer(questions: QuizQuestion[], answer: QuizAnswer): string
   return `Q${answer.question_index + 1}: "${q.question}" → chose "${chosenText}" — ${verdict} (${answer.time_elapsed}s)`;
 }
 
+// Readable evidence for Build with AI's own proof types — build_log's
+// Before/After/Explain, and checkpoint's Show/Explain/Change. Keeps this
+// local rather than touching the classic submissions-tab rendering.
+function renderEvidenceLine(label: string, value: unknown): string {
+  if (value === undefined || value === null || value === "") return "";
+  return `${label}: ${String(value)}`;
+}
+
+function renderBuildWithAIEvidence(proofData: Record<string, unknown>): string[] {
+  const lines: string[] = [];
+  const before = proofData.before as Record<string, unknown> | undefined;
+  if (before) {
+    lines.push("— Before —");
+    lines.push(renderEvidenceLine("Change", before.change));
+    lines.push(renderEvidenceLine("Idea source", before.idea_source));
+    lines.push(renderEvidenceLine("Check plan", before.check_plan));
+  }
+  const after = proofData.after as Record<string, unknown> | undefined;
+  if (after) {
+    lines.push("— After —");
+    lines.push(renderEvidenceLine("Result", after.result));
+    lines.push(renderEvidenceLine("Action", after.action));
+    lines.push(renderEvidenceLine("Because", after.because));
+  }
+  const explain = proofData.explain as Record<string, unknown> | undefined;
+  if (explain) {
+    lines.push(renderEvidenceLine("Explain", explain.answer));
+  }
+  const show = proofData.show as Record<string, unknown> | undefined;
+  if (show) {
+    lines.push(renderEvidenceLine("Show", show.result));
+  }
+  const change = proofData.change as Record<string, unknown> | undefined;
+  if (change) {
+    lines.push("— Change —");
+    lines.push(renderEvidenceLine("Task", change.task));
+    lines.push(renderEvidenceLine("Plan", change.plan));
+    lines.push(renderEvidenceLine("Result", change.result));
+    lines.push(renderEvidenceLine("Tested", change.tested));
+  }
+  if (Array.isArray((proofData.explain as Record<string, unknown>)?.answers)) {
+    ((proofData.explain as Record<string, unknown>).answers as string[]).forEach((a, i) => {
+      lines.push(renderEvidenceLine(`Explain Q${i + 1}`, a));
+    });
+  }
+  if (proofData.extra_changes) {
+    lines.push(renderEvidenceLine("Extra changes (not scored)", proofData.extra_changes));
+  }
+  if (proofData.values) {
+    for (const [k, v] of Object.entries(proofData.values as Record<string, string>)) {
+      lines.push(renderEvidenceLine(k, v));
+    }
+  }
+  return lines.filter(Boolean);
+}
+
+const LEVEL_LABELS: Record<string, string> = {
+  not_yet: "Needs help",
+  guided: "With hints",
+  independent: "On their own",
+  adaptive: "Adaptive",
+};
+const HELP_LABELS: Record<string, string> = {
+  none: "None",
+  question: "Asked a question",
+  hint: "Gave a hint",
+  showed_how: "Showed how",
+  did_it: "Did it for them",
+};
+
 type TeamInfo = {
   id: string;
   name: string;
@@ -56,7 +126,51 @@ type SessionInfo = {
 
 type AchievementPreview = { id: string; title: string };
 
-type CohortInfo = { id: string; name: string; join_code: string; max_teams: number; max_team_members: number };
+type CohortInfo = {
+  id: string;
+  name: string;
+  join_code: string;
+  max_teams: number;
+  max_team_members: number;
+  course_type: "classic" | "build_with_ai";
+};
+
+type BwaiPendingApproval = {
+  id: string;
+  student_name: string;
+  achievement_title: string;
+  achievement_xp: number;
+  proof_type: string;
+  proof_data: Record<string, unknown>;
+  proof_config: Record<string, unknown>;
+  screenshot_url: string | null;
+  submitted_at: string;
+};
+
+type BwaiRatingQueueItem = {
+  submission_id: string;
+  student_id: string;
+  student_name: string;
+  achievement_title: string;
+  part: string;
+  part_label: string;
+  evidence: Record<string, unknown>;
+  screenshot_url: string | null;
+  existing_rating: { level: string; help_given: string | null; example: string | null } | null;
+};
+
+type StudentEvidence = {
+  id: string;
+  name: string;
+  doneCount: number;
+  totalCount: number;
+  buildLogMatch: { matched: number; partly: number; didnt_match: number };
+  ideaSource: { me: number; ai: number; both: number };
+  quizScores: { title: string; xp: number }[];
+  catchesCount: number;
+  ratingsByCriterion: Record<number, number>;
+  latestNextDayFlag: string | null;
+};
 
 type NewQuestion = {
   question: string;
@@ -212,9 +326,12 @@ type Props = {
   sessionAchievements: AchievementRow[];
   chatEnabled: boolean;
   cohort: CohortInfo;
+  bwaiPendingApprovals: BwaiPendingApproval[];
+  bwaiRatingQueue: BwaiRatingQueueItem[];
+  bwaiStudentsEvidence: StudentEvidence[];
 };
 
-type Tab = "submissions" | "teams" | "achievements" | "session" | "leaderboard" | "messages";
+type Tab = "submissions" | "teams" | "achievements" | "session" | "leaderboard" | "messages" | "review" | "observe" | "students";
 type GroupBy = "team" | "student" | "achievement";
 
 function groupSubmissions(submissions: PendingSubmission[], groupBy: GroupBy): [string, PendingSubmission[]][] {
@@ -339,9 +456,16 @@ function SubmissionGroups({
   );
 }
 
-export default function InstructorDashboard({ pending, approved, teams, teamlessStudents, cohortStudents, sessions, activeSession, nextAchievement, lastUnlockedAchievement, sessionAchievements, chatEnabled: initialChatEnabled, cohort }: Props) {
+export default function InstructorDashboard({ pending, approved, teams, teamlessStudents, cohortStudents, sessions, activeSession, nextAchievement, lastUnlockedAchievement, sessionAchievements, chatEnabled: initialChatEnabled, cohort, bwaiPendingApprovals, bwaiRatingQueue, bwaiStudentsEvidence }: Props) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>("submissions");
+  const isBuildWithAI = cohort.course_type === "build_with_ai";
+  const [tab, setTab] = useState<Tab>(isBuildWithAI ? "review" : "submissions");
+  const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
+  const [ratingBusy, setRatingBusy] = useState<string | null>(null);
+  const [ratingDrafts, setRatingDrafts] = useState<Record<string, { level: string; help_given: string; example: string }>>({});
+  const [observeForm, setObserveForm] = useState({ student_id: "", criterion: "", level: "", help_given: "", example: "", next_day_flag: "", observer: "" });
+  const [observeBusy, setObserveBusy] = useState(false);
+  const [observeMessage, setObserveMessage] = useState("");
   const [chatEnabled, setChatEnabled] = useState(initialChatEnabled);
   const [groupBy, setGroupBy] = useState<GroupBy>("team");
 
@@ -554,6 +678,79 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
       return;
     }
     router.refresh();
+  }
+
+  function ratingKey(submissionId: string, part: string) {
+    return `${submissionId}:${part}`;
+  }
+
+  function getRatingDraft(item: BwaiRatingQueueItem) {
+    const key = ratingKey(item.submission_id, item.part);
+    return (
+      ratingDrafts[key] ?? {
+        level: item.existing_rating?.level ?? "",
+        help_given: item.existing_rating?.help_given ?? "",
+        example: item.existing_rating?.example ?? "",
+      }
+    );
+  }
+
+  function setRatingDraft(item: BwaiRatingQueueItem, patch: Partial<{ level: string; help_given: string; example: string }>) {
+    const key = ratingKey(item.submission_id, item.part);
+    setRatingDrafts((prev) => ({ ...prev, [key]: { ...getRatingDraft(item), ...patch } }));
+  }
+
+  async function handleSaveRating(item: BwaiRatingQueueItem) {
+    const draft = getRatingDraft(item);
+    if (!draft.level) return;
+    const key = ratingKey(item.submission_id, item.part);
+    setRatingBusy(key);
+    await fetch("/api/instructor/ratings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "submission",
+        submission_id: item.submission_id,
+        part: item.part,
+        level: draft.level,
+        help_given: draft.help_given || undefined,
+        example: draft.example || undefined,
+      }),
+    });
+    setRatingBusy(null);
+    router.refresh();
+  }
+
+  async function handleSubmitObservation() {
+    if (!observeForm.student_id || !observeForm.criterion || !observeForm.level) {
+      setObserveMessage("Pick a student, criterion, and level.");
+      return;
+    }
+    setObserveBusy(true);
+    setObserveMessage("");
+    const res = await fetch("/api/instructor/ratings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type: "observation",
+        cohort_id: cohort.id,
+        student_id: observeForm.student_id,
+        criterion: parseInt(observeForm.criterion),
+        level: observeForm.level,
+        help_given: observeForm.help_given || undefined,
+        example: observeForm.example || undefined,
+        next_day_flag: observeForm.next_day_flag || undefined,
+        observer: observeForm.observer || undefined,
+      }),
+    });
+    setObserveBusy(false);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      setObserveMessage(body.error ?? "Something broke. Try again.");
+      return;
+    }
+    setObserveMessage("Saved.");
+    setObserveForm({ student_id: "", criterion: "", level: "", help_given: "", example: "", next_day_flag: "", observer: "" });
   }
 
   async function handleGrantXP(teamId: string, xp: number, reason: string) {
@@ -1067,7 +1264,10 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
 
       {/* Tabs */}
       <div className="border-b border-zinc-800 px-6 flex gap-1">
-        {(["submissions", "teams", "achievements", "session", "messages", "leaderboard"] as Tab[]).map((t) => (
+        {(isBuildWithAI
+          ? (["review", "achievements", "session", "messages", "leaderboard", "observe", "students"] as Tab[])
+          : (["submissions", "teams", "achievements", "session", "messages", "leaderboard"] as Tab[])
+        ).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -1079,6 +1279,8 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
           >
             {t === "submissions"
               ? `Submissions${pending.length > 0 ? ` (${pending.length} pending)` : ""}`
+              : t === "review"
+              ? `Review${bwaiPendingApprovals.length + bwaiRatingQueue.filter((i) => !i.existing_rating).length > 0 ? ` (${bwaiPendingApprovals.length + bwaiRatingQueue.filter((i) => !i.existing_rating).length})` : ""}`
               : t === "messages"
               ? `Messages${unreadMessagesTotal > 0 ? ` (${unreadMessagesTotal} new)` : ""}`
               : t === "leaderboard"
@@ -2101,6 +2303,255 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
               className="w-full rounded-xl border border-zinc-800"
               style={{ height: "600px" }}
             />
+          </div>
+        )}
+
+        {/* ── Review (Build with AI) ── */}
+        {tab === "review" && (
+          <div className="flex flex-col gap-8">
+            <div>
+              <h2 className="text-sm font-bold text-white mb-3">Needs approval</h2>
+              {bwaiPendingApprovals.length === 0 ? (
+                <p className="text-zinc-500 text-sm">Nothing pending.</p>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {bwaiPendingApprovals.map((s) => (
+                    <div key={s.id} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
+                      <div className="flex items-center justify-between gap-4 mb-2">
+                        <div>
+                          <p className="text-sm font-semibold text-white">{s.student_name} — {s.achievement_title}</p>
+                          <p className="text-xs text-zinc-500">+{s.achievement_xp} XP</p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            disabled={busy === s.id}
+                            onClick={() => handleApprove(s.id)}
+                            className="cursor-pointer text-xs font-semibold bg-emerald-900/50 hover:bg-emerald-900 text-emerald-300 border border-emerald-800 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            disabled={busy === s.id}
+                            onClick={() => handleReject(s.id)}
+                            className="cursor-pointer text-xs font-semibold bg-red-900/50 hover:bg-red-900 text-red-300 border border-red-800 px-3 py-1.5 rounded-lg transition-colors disabled:opacity-50"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                      {renderBuildWithAIEvidence(s.proof_data).map((line, i) => (
+                        <p key={i} className="text-xs text-zinc-400">{line}</p>
+                      ))}
+                      {s.screenshot_url && (
+                        <img
+                          src={s.screenshot_url}
+                          onClick={() => setLightbox(s.screenshot_url)}
+                          className="mt-2 h-20 rounded-lg border border-zinc-700 cursor-zoom-in"
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h2 className="text-sm font-bold text-white mb-3">Awaiting a rating</h2>
+              {bwaiRatingQueue.length === 0 ? (
+                <p className="text-zinc-500 text-sm">Nothing to rate yet.</p>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {bwaiRatingQueue.map((item) => {
+                    const key = ratingKey(item.submission_id, item.part);
+                    const draft = getRatingDraft(item);
+                    return (
+                      <div key={key} className="bg-zinc-900 border border-zinc-800 rounded-xl p-4">
+                        <p className="text-sm font-semibold text-white mb-1">
+                          {item.student_name} — {item.achievement_title} <span className="text-zinc-500 font-normal">· {item.part_label}</span>
+                        </p>
+                        {renderBuildWithAIEvidence(item.evidence).map((line, i) => (
+                          <p key={i} className="text-xs text-zinc-400">{line}</p>
+                        ))}
+                        {item.screenshot_url && (
+                          <img
+                            src={item.screenshot_url}
+                            onClick={() => setLightbox(item.screenshot_url)}
+                            className="mt-2 h-20 rounded-lg border border-zinc-700 cursor-zoom-in"
+                          />
+                        )}
+                        <div className="flex flex-col gap-2 mt-3 border-t border-zinc-800 pt-3">
+                          <div className="flex gap-2 flex-wrap">
+                            {["not_yet", "guided", "independent", "adaptive"].map((lvl) => (
+                              <button
+                                key={lvl}
+                                onClick={() => setRatingDraft(item, { level: lvl })}
+                                className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
+                                  draft.level === lvl
+                                    ? "bg-indigo-700 border-indigo-600 text-white"
+                                    : "bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-white"
+                                }`}
+                              >
+                                {LEVEL_LABELS[lvl]}
+                              </button>
+                            ))}
+                          </div>
+                          <select
+                            value={draft.help_given}
+                            onChange={(e) => setRatingDraft(item, { help_given: e.target.value })}
+                            className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
+                          >
+                            <option value="">Help given…</option>
+                            {Object.entries(HELP_LABELS).map(([v, l]) => (
+                              <option key={v} value={v}>{l}</option>
+                            ))}
+                          </select>
+                          <input
+                            value={draft.example}
+                            onChange={(e) => setRatingDraft(item, { example: e.target.value })}
+                            placeholder="One concrete example (optional)"
+                            className="bg-zinc-800 text-white rounded-lg px-3 py-2 text-xs outline-none border border-zinc-700"
+                          />
+                          <button
+                            disabled={!draft.level || ratingBusy === key}
+                            onClick={() => handleSaveRating(item)}
+                            className="cursor-pointer self-start text-xs font-semibold bg-indigo-700 hover:bg-indigo-600 disabled:opacity-50 text-white px-3 py-1.5 rounded-lg transition-colors"
+                          >
+                            {ratingBusy === key ? "Saving…" : item.existing_rating ? "Update rating" : "Save rating"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ── Observe (Build with AI) ── */}
+        {tab === "observe" && (
+          <div className="max-w-md flex flex-col gap-3">
+            <p className="text-xs text-zinc-500">Log a quick observation while walking the room — no submission needed.</p>
+            <select
+              value={observeForm.student_id}
+              onChange={(e) => setObserveForm((p) => ({ ...p, student_id: e.target.value }))}
+              className="bg-zinc-800 text-zinc-200 text-sm rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer"
+            >
+              <option value="">Student…</option>
+              {cohortStudents.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-zinc-500 shrink-0">Criterion</span>
+              <div className="flex gap-1 flex-wrap">
+                {[1, 2, 3, 4, 5].map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => setObserveForm((p) => ({ ...p, criterion: String(c) }))}
+                    className={`w-8 h-8 rounded-lg text-xs font-semibold border transition-colors ${
+                      observeForm.criterion === String(c)
+                        ? "bg-indigo-700 border-indigo-600 text-white"
+                        : "bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex gap-2 flex-wrap">
+              {["not_yet", "guided", "independent", "adaptive"].map((lvl) => (
+                <button
+                  key={lvl}
+                  onClick={() => setObserveForm((p) => ({ ...p, level: lvl }))}
+                  className={`text-xs font-semibold px-3 py-1.5 rounded-lg border transition-colors ${
+                    observeForm.level === lvl
+                      ? "bg-indigo-700 border-indigo-600 text-white"
+                      : "bg-zinc-800 border-zinc-700 text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {LEVEL_LABELS[lvl]}
+                </button>
+              ))}
+            </div>
+            <select
+              value={observeForm.help_given}
+              onChange={(e) => setObserveForm((p) => ({ ...p, help_given: e.target.value }))}
+              className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
+            >
+              <option value="">Help given…</option>
+              {Object.entries(HELP_LABELS).map(([v, l]) => (
+                <option key={v} value={v}>{l}</option>
+              ))}
+            </select>
+            <input
+              value={observeForm.example}
+              onChange={(e) => setObserveForm((p) => ({ ...p, example: e.target.value }))}
+              placeholder="One concrete example"
+              className="bg-zinc-800 text-white rounded-lg px-3 py-2 text-sm outline-none border border-zinc-700"
+            />
+            <select
+              value={observeForm.next_day_flag}
+              onChange={(e) => setObserveForm((p) => ({ ...p, next_day_flag: e.target.value }))}
+              className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
+            >
+              <option value="">Next-day flag…</option>
+              <option value="needs_support">Needs support</option>
+              <option value="ready">Ready</option>
+              <option value="ready_for_stretch">Ready for stretch</option>
+            </select>
+            <input
+              value={observeForm.observer}
+              onChange={(e) => setObserveForm((p) => ({ ...p, observer: e.target.value }))}
+              placeholder="Observer (e.g. Lead, TA)"
+              className="bg-zinc-800 text-white rounded-lg px-3 py-2 text-sm outline-none border border-zinc-700"
+            />
+            {observeMessage && <p className="text-xs text-zinc-400">{observeMessage}</p>}
+            <button
+              disabled={observeBusy}
+              onClick={handleSubmitObservation}
+              className="cursor-pointer self-start text-sm font-semibold bg-indigo-700 hover:bg-indigo-600 disabled:opacity-50 text-white px-4 py-2 rounded-lg transition-colors"
+            >
+              {observeBusy ? "Saving…" : "Save observation"}
+            </button>
+          </div>
+        )}
+
+        {/* ── Students (Build with AI) ── */}
+        {tab === "students" && (
+          <div className="flex flex-col gap-2">
+            {bwaiStudentsEvidence.length === 0 ? (
+              <p className="text-zinc-500 text-sm">No students yet.</p>
+            ) : (
+              bwaiStudentsEvidence.map((s) => (
+                <div key={s.id} className="bg-zinc-900 border border-zinc-800 rounded-xl">
+                  <button
+                    onClick={() => setExpandedStudentId(expandedStudentId === s.id ? null : s.id)}
+                    className="cursor-pointer w-full text-left px-4 py-3 flex items-center justify-between gap-4"
+                  >
+                    <p className="text-sm font-semibold text-white">{s.name}</p>
+                    <div className="flex items-center gap-3 text-xs text-zinc-400 shrink-0">
+                      <span>{s.doneCount}/{s.totalCount} done</span>
+                      {s.latestNextDayFlag && (
+                        <span className="px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700">
+                          {s.latestNextDayFlag === "needs_support" ? "Needs support" : s.latestNextDayFlag === "ready" ? "Ready" : "Ready for stretch"}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                  {expandedStudentId === s.id && (
+                    <div className="px-4 pb-4 border-t border-zinc-800 pt-3 flex flex-col gap-2 text-xs text-zinc-400">
+                      <p>Build Log match rate: {s.buildLogMatch.matched} matched · {s.buildLogMatch.partly} partly · {s.buildLogMatch.didnt_match} didn&apos;t match</p>
+                      <p>Idea source: {s.ideaSource.me} me · {s.ideaSource.ai} AI · {s.ideaSource.both} both</p>
+                      <p>Quiz scores: {s.quizScores.length === 0 ? "none yet" : s.quizScores.map((q) => `${q.title} (+${q.xp})`).join(", ")}</p>
+                      <p>Catches: {s.catchesCount}</p>
+                      <p>Ratings by criterion: {Object.keys(s.ratingsByCriterion).length === 0 ? "none yet" : Object.entries(s.ratingsByCriterion).map(([c, n]) => `C${c}: ${n}`).join(", ")}</p>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
           </div>
         )}
 
