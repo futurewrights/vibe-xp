@@ -21,7 +21,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No active session for this cohort." }, { status: 400 });
   }
 
-  const { title, description, block_number, xp, proof_type, proof_config } = await request.json();
+  const {
+    title, description, block_number, xp, proof_type, proof_config,
+    activity_code, activity_type, ai_use, lo_tags, criteria_tags,
+  } = await request.json();
   if (!title?.trim() || !proof_type) {
     return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
   }
@@ -69,6 +72,11 @@ export async function POST(request: Request) {
       is_secret: false,
       is_unlocked: false,
       sort_order,
+      activity_code: activity_code ?? null,
+      activity_type: activity_type ?? null,
+      ai_use: ai_use ?? null,
+      lo_tags: lo_tags ?? null,
+      criteria_tags: criteria_tags ?? null,
     })
     .select("id")
     .single();
@@ -119,7 +127,10 @@ export async function PATCH(request: Request) {
   const cohort = await getInstructorCohort();
   if (!cohort) return NextResponse.json({ error: "Pick a cohort first." }, { status: 400 });
 
-  const { id, title, description, block_number, xp, proof_config } = await request.json();
+  const {
+    id, title, description, block_number, xp, proof_config,
+    activity_code, activity_type, ai_use, lo_tags, criteria_tags,
+  } = await request.json();
   if (!id) {
     return NextResponse.json({ error: "Missing id." }, { status: 400 });
   }
@@ -131,6 +142,11 @@ export async function PATCH(request: Request) {
   if (block_number !== undefined) updates.block_number = block_number;
   if (proof_config !== undefined) updates.proof_config = proof_config;
   if (xp !== undefined) updates.xp = xp;
+  if (activity_code !== undefined) updates.activity_code = activity_code;
+  if (activity_type !== undefined) updates.activity_type = activity_type;
+  if (ai_use !== undefined) updates.ai_use = ai_use;
+  if (lo_tags !== undefined) updates.lo_tags = lo_tags;
+  if (criteria_tags !== undefined) updates.criteria_tags = criteria_tags;
 
   const { error } = await supabase
     .from("achievements")

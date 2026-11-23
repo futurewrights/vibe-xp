@@ -180,6 +180,9 @@ type AchievementRow = {
   block_number: number;
   proof_type: string;
   proof_config: Record<string, unknown>;
+  activity_code?: string | null;
+  activity_type?: string | null;
+  ai_use?: string | null;
 };
 
 type CohortStudent = { id: string; name: string; team_name: string | null };
@@ -1555,11 +1558,22 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                                   </span>
                                   <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2 flex-wrap">
+                                      {ach.activity_code && (
+                                        <span className="text-xs px-1.5 py-0.5 rounded bg-zinc-700/60 text-zinc-300 font-mono font-medium">{ach.activity_code}</span>
+                                      )}
                                       <p className="text-sm font-semibold text-white">{ach.title}</p>
                                       {ach.is_secret && (
                                         <span className="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">secret</span>
                                       )}
                                       <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">+{ach.xp} XP</span>
+                                      {ach.ai_use && (
+                                        <span className="text-xs px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/30 font-medium">
+                                          {ach.ai_use === "no_ai" ? "🧠 No AI" : "🤝 AI helps"}
+                                        </span>
+                                      )}
+                                      {ach.activity_type && (
+                                        <span className="text-xs px-1.5 py-0.5 rounded bg-zinc-700/40 text-zinc-400 font-medium">{ach.activity_type}</span>
+                                      )}
                                     </div>
                                     <p className="text-xs text-zinc-500 mt-0.5 truncate">{ach.description}</p>
                                   </div>

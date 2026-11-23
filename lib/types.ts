@@ -50,6 +50,11 @@ export type Achievement = {
   is_secret: boolean;
   is_active: boolean;
   is_unlocked: boolean;
+  activity_code: string | null;
+  activity_type: "build_log" | "quick_check" | "catch" | "milestone" | "checkpoint" | "reflect" | null;
+  ai_use: "no_ai" | "ai_helps" | null;
+  lo_tags: string[] | null;
+  criteria_tags: number[] | null;
 };
 
 export type Submission = {

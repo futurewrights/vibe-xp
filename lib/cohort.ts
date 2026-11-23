@@ -20,6 +20,7 @@ export type Cohort = {
   is_archived: boolean;
   max_teams: number;
   max_team_members: number;
+  course_type: "classic" | "build_with_ai";
   created_at: string;
 };
 
@@ -97,7 +98,7 @@ export async function copyCohortContent(
 
   const { data: sourceAch } = await supabase
     .from("achievements")
-    .select("slug, session_number, block_number, title, description, xp, proof_type, proof_config, is_secret, is_active, sort_order")
+    .select("slug, session_number, block_number, title, description, xp, proof_type, proof_config, is_secret, is_active, sort_order, activity_code, activity_type, ai_use, lo_tags, criteria_tags")
     .eq("cohort_id", sourceCohortId);
 
   if (sourceAch && sourceAch.length > 0) {
@@ -135,7 +136,7 @@ export async function copySessionAchievements(
 ) {
   const { data: sourceAch } = await supabase
     .from("achievements")
-    .select("slug, block_number, title, description, xp, proof_type, proof_config, is_secret, is_active, sort_order")
+    .select("slug, block_number, title, description, xp, proof_type, proof_config, is_secret, is_active, sort_order, activity_code, activity_type, ai_use, lo_tags, criteria_tags")
     .eq("cohort_id", sourceCohortId)
     .eq("session_number", sourceSessionNumber);
 

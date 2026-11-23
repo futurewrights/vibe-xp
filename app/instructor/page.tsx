@@ -164,7 +164,7 @@ export default async function InstructorPage() {
   const { data: achievementRows } = activeSession
     ? await supabase
         .from("achievements")
-        .select("id, title, description, xp, is_secret, sort_order, block_number, is_unlocked, proof_type, proof_config")
+        .select("id, title, description, xp, is_secret, sort_order, block_number, is_unlocked, proof_type, proof_config, activity_code, activity_type, ai_use")
         .eq("cohort_id", cohort.id)
         .eq("session_number", activeSession.session_number)
         .eq("is_active", true)
@@ -191,6 +191,9 @@ export default async function InstructorPage() {
     block_number: a.block_number ?? 1,
     proof_type: a.proof_type,
     proof_config: (a.proof_config ?? {}) as Record<string, unknown>,
+    activity_code: a.activity_code ?? null,
+    activity_type: a.activity_type ?? null,
+    ai_use: a.ai_use ?? null,
   }));
 
   return (
