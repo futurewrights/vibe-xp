@@ -18,6 +18,7 @@
 - **RLS is enabled** on every table, with no custom policies — it's a defense-in-depth safety net, not the primary boundary. The service-role key (server-only, bypasses RLS) is still what every real read/write actually goes through.
 - **Screenshots go to Supabase Storage** in a public bucket called `screenshots` — no Vercel Blob anywhere in this project.
 - **Two separate messaging systems**: team peer chat (`team_messages`, always two-way) and instructor↔student messaging (`instructor_messages`, two-way, cohort-scoped, replaced the old one-way global `instructor_broadcasts`). Don't confuse them.
+- **Two course types, one codebase.** `cohorts.course_type` is `classic` or `build_with_ai`. `build_with_ai` has no teams at all — individual students, individual XP (`lib/student-xp.ts`, no multiplier, no speed-rank bonus), two extra proof types (`build_log`, `checkpoint`), a `ratings` table, and three instructor tabs (Review/Observe/Students) in place of Submissions/Teams. `lib/course-type.ts`'s `isBuildWithAI(cohort)` is the one place to write this check. Classic behavior is completely unaffected — see `CLAUDE.md`'s "Build with AI" section for the full architecture.
 
 ## Conventions
 
@@ -34,3 +35,5 @@
 - Database migrations once applied to production — write a new migration instead
 - Submitted screenshots in the `screenshots` bucket — read-only from the app's perspective
 - A cohort with real students/teams — archive it, don't hard-delete (hard-delete only works on empty cohorts anyway)
+- A saved Build Log Before (`build_log_befores`) — write-once by design, enforced by a DB trigger, not just app logic
+- `test-cohort` / `bwai-template` — the two seed targets (classic / build_with_ai). Never seed into a real cohort directly.

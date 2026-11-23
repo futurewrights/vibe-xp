@@ -43,6 +43,30 @@ Everything (students, teams, achievements, sessions, messages) is scoped to a **
 - **Cross-cohort speed-rank bonus** (`lib/rank-bonus.ts`'s `rerankAchievement`): the Nth student in the cohort to get a given achievement *confirmed* (auto-graded or instructor-approved) earns `max(0, X - rank)` bonus XP on top, where X is the cohort's student count. Recalculated on every confirm/reject/retract (rank reflects `submitted_at` order, not confirmation order). **Submissions with zero base XP are excluded from ranking entirely** — a quiz answered completely wrong gets no rank and no bonus, so being fast is worthless if the answer is wrong.
 - Both of these apply automatically at submission/confirmation time (`app/api/submit/route.ts`, `app/api/instructor/approve/route.ts`). The seeded `xp` on an achievement is always the **base** value — never pre-multiply or pre-bonus it.
 
+## Build with AI — the second course type
+
+`cohorts.course_type` is `'classic'` (default) or `'build_with_ai'`. **Classic cohorts behave exactly as described above — teams, team-level XP, the speed-rank bonus, everything.** `build_with_ai` is a second, individual-student course bolted on next to it; every shared file branches on course type rather than having two parallel implementations. `lib/course-type.ts`'s `isBuildWithAI(cohort)` is the one place that check should ever be written.
+
+- **No teams at all.** A `build_with_ai` student's `team_id` stays `null` forever — signup skips `/team-setup` entirely (both the dashboard's and team-setup's own redirects check course type first). `submissions.team_id` and `manual_xp_grants.team_id` are both nullable for exactly this reason (classic rows always have one set; `build_with_ai` rows never do — the DB has a check constraint enforcing "exactly one of team_id/student_id" on `manual_xp_grants`).
+- **XP is per-student, not per-team.** `lib/student-xp.ts`'s `getStudentXP` is the `build_with_ai` equivalent of `getTeamXP` — it sums `xp_awarded + rating_xp` across confirmed submissions plus the student's own manual grants. **No team multiplier, no speed-rank bonus, ever** — `app/api/submit/route.ts` and `app/api/instructor/approve/route.ts` both skip `applyTeamMultiplier`/`rerankAchievement` whenever `isBuildWithAI(cohort)`. The leaderboard (`/api/leaderboard`) returns a `students: StudentRow[]` array instead of `teams` for these cohorts — `components/LeaderboardView.tsx` branches on `cohort.course_type` to render whichever is populated.
+- **Quiz scoring is flat, not time-decayed.** `lib/quiz-xp.ts`'s `calcFlatQuestionXP`/`calcTotalFlatQuizXP` award a question's full XP for any correct answer regardless of elapsed time (still 0 if wrong/unanswered). `QuizForm`'s `flatScoring` prop controls which formula the results screen itself uses for its preview — **don't let this drift from what the server actually awards** (it did once, see the Phase 4 commit: the classic decaying formula was being used for the preview even on `build_with_ai` quizzes, which only showed up by actually taking a quiz with a deliberate delay and checking the DB, not from code review or `tsc`).
+- **Two new proof types, both auto-graded (`status: auto_approved`), never `instructor_flag`:**
+  - **`build_log`** (`components/proof-forms/BuildLogForm.tsx`, `lib/validators.ts`'s `validateBuildLog`): a two-phase Before/After habit. Before (`app/api/build-log/before/route.ts`, backed by the `build_log_befores` table) is **write-once** — enforced by *both* an API-level duplicate check *and* a `BEFORE UPDATE` trigger on the table itself that raises an exception unconditionally, so even a direct service-role-key write can't edit a saved Before. `app/api/submit/route.ts` fetches the saved Before and copies it into `proof_data.before` before validating, so the validator itself never touches the database and the final submission is self-contained. "Because" is required whenever After's result isn't a full match. An optional `explain` fill-in-the-blank section feeds the ratings system below.
+  - **`checkpoint`** (`components/proof-forms/CheckpointForm.tsx`, `lib/validators.ts`'s `validateCheckpoint`, `lib/checkpoint-xp.ts`'s `calcCheckpointXP`): Show + Explain (one or more independently-scored questions) + Change, each contributing its own XP **only when that part is actually complete** — Explain gives partial credit per question, Show/Change are each a flat amount or nothing. `extra_changes` is explicitly unscored; `calcCheckpointXP` never reads it, by construction. Only Show is required to submit at all — a checkpoint can be (and often will be) submitted partially complete.
+- **Ratings** (`ratings` table, `app/api/instructor/ratings/route.ts`): a rating targets either a specific submission's part (`source: 'submission'`, unique per `(submission_id, part)` — a later rating replaces the earlier one via upsert) or a live walking-the-room observation with no submission at all (`source: 'observation'`, every submission-related column null). **Only `build_log`'s `explain` part carries rating-dependent XP** — `lib/rating-xp.ts`'s `resolveRatingXP(proofType, part, level, proofConfig)` is the single pure function deciding this, reading `proof_config.explain.rating_xp` (a `{level: xp}` map); every other `(proof_type, part)` combination resolves to `0` unconditionally, so "checkpoint ratings don't change XP" can't silently break as new proof types get added — it's structural, not a convention someone has to remember. The route calls this, then writes the result straight to `submissions.rating_xp` (which `getStudentXP` already sums in).
+  - **Gotcha already hit once:** `ratings`' `(submission_id, part)` uniqueness must be a **plain** unique constraint, not a partial index (`where submission_id is not null`) — Postgres can't use a partial index as a Supabase-upsert `ON CONFLICT` target, and every rating attempt failed with "no unique or exclusion constraint matching" until this was fixed. NULLs are already distinct in a plain unique constraint, so observation rows never needed the partial condition anyway.
+- **Instructor dashboard**: `build_with_ai` cohorts get three tabs classic cohorts don't (**Review**, **Observe**, **Students**) and lose two classic ones (**Submissions**, **Teams** — both are team-scoped queries that would just show nothing useful for an individual-student cohort). `components/instructor/InstructorDashboard.tsx` picks the tab list based on `cohort.course_type`; `app/instructor/page.tsx` fetches the `build_with_ai`-only data (`bwaiPendingApprovals`, `bwaiRatingQueue`, `bwaiStudentsEvidence`) by querying submissions through the cohort's own achievements rather than through teams, since there are none.
+- **`bwai-template`** (join code `BWAI-TEMPLATE`, seeded by the idempotent `scripts/seed-bwai-template.ts`) is the `build_with_ai` equivalent of `test-cohort` — except it intentionally has **zero sessions and zero achievements**. `copyCohortContent`/`copySessionAchievements` both refuse to copy across course types (the cohort route checks before calling either).
+
+### Adding a Build with AI session
+
+Each session comes from its own design doc, same spirit as the classic slide-deck-sync process but there's no deck to extract from — just build the row directly:
+
+1. Create `scripts/seed-bwai-s<N>.ts`, idempotent, targeting **only** the cohort with join code `BWAI-TEMPLATE` (never a real `build_with_ai` cohort directly — same rule as classic's `seed.ts`).
+2. Insert the session (`session_number`, `title`), then one achievement per activity with: `slug` (kebab-case, prefixed `d<N>-`), `activity_code` (`D<N>-01`, `D<N>-02`, …), `title`, `description` (a paraphrase of the activity brief, never verbatim), `session_number`, `block_number`, `sort_order`, `activity_type` (`build_log` / `quick_check` / `catch` / `milestone` / `checkpoint` / `reflect`), `ai_use` (`no_ai` / `ai_helps`), `xp`, `proof_type` + `proof_config` (map from `activity_type` — `quick_check` → `quiz`; `catch`/`milestone` → `instructor_flag`; `build_log`/`checkpoint` map directly), `lo_tags`, `criteria_tags`, `is_unlocked: false`.
+3. Never touch classic seeds (`seed.ts`, `seed-s*.ts`) or any other cohort. An existing real `build_with_ai` cohort only gets the new session via the instructor dashboard's own "copy from template" action — never by re-running a seed script against it.
+4. Verify: `npx tsc --noEmit`, `npx next build`, re-run the seed script (expect idempotency — a second run changes nothing), then report back a table of what was inserted.
+
 ## The course context that shapes design decisions
 
 - **Sessions are 3 hours each.** The app gets used for ~3 hours straight per session, then sits idle for a tomorrow. Optimize for in-session reliability, not 24/7 uptime.
@@ -61,7 +85,7 @@ A Vercel free-tier usage scare (Function Invocations and Fluid Active CPU both g
 - **Database, storage, and auth:** Supabase (one project for all three)
 - **Hosting:** Vercel
 - **Package manager:** npm
-- **Testing:** vitest (when validators get tests in Phase 8)
+- **Testing:** vitest — `__tests__/`, pure functions only (validators, XP math), no DB. `npm test` to run.
 
 Do not introduce additional services, frameworks, or libraries without flagging it. Specifically:
 
@@ -124,34 +148,45 @@ Actual current tree (abridged — `schema.sql` is the original baseline and is s
 vibe-xp/
 ├── app/
 │   ├── (auth)/              # Signup, login, logout routes
-│   ├── dashboard/           # Team home (logged-in students) + achievement/[slug] + submissions
-│   ├── team-setup/          # Create or join team
+│   ├── dashboard/           # Team home (classic) + achievement/[slug] + submissions
+│   │                        # (renders BuildWithAIDashboard instead, for that course type)
+│   ├── team-setup/          # Create or join team (classic only — redirects away otherwise)
 │   ├── leaderboard/         # Public projector view (+ /leaderboard/[code])
 │   ├── instructor/          # Passcode-gated instructor dashboard
 │   └── api/                 # All write endpoints + leaderboard read, incl. api/instructor/*
-│       (cohort, teams, achievements, sessions, messages, approve, unlock, grant-xp, settings)
+│       (cohort, teams, achievements, sessions, messages, approve, unlock, grant-xp, settings,
+│        ratings; build-log/before lives directly under api/, not api/instructor/)
 ├── components/
-│   ├── proof-forms/         # One component per proof_type
-│   └── instructor/          # InstructorDashboard.tsx, CohortManager.tsx, MessagesTab.tsx
+│   ├── proof-forms/         # One component per proof_type, incl. BuildLogForm, CheckpointForm
+│   ├── instructor/          # InstructorDashboard.tsx, CohortManager.tsx, MessagesTab.tsx
+│   └── BuildWithAIDashboard.tsx  # Individual-student dashboard (no team, no chat)
 ├── lib/
 │   ├── supabase-server.ts
 │   ├── supabase-browser.ts
 │   ├── supabase-auth.ts
-│   ├── validators.ts        # Pure validation functions
+│   ├── validators.ts        # Pure validation functions, incl. validateBuildLog/validateCheckpoint
 │   ├── dispatch-validator.ts
 │   ├── cohort.ts            # Cohort context + copyCohortContent / copySessionAchievements
-│   ├── team-xp.ts           # Team XP computation + applyTeamMultiplier
-│   ├── quiz-xp.ts           # Per-question quiz XP with time decay
-│   ├── rank-bonus.ts        # Cross-cohort speed-rank bonus
+│   ├── course-type.ts       # isBuildWithAI(cohort) — the one place this check should be written
+│   ├── team-xp.ts           # Team XP computation + applyTeamMultiplier (classic)
+│   ├── student-xp.ts        # Individual XP computation (build_with_ai)
+│   ├── quiz-xp.ts           # Per-question quiz XP — time-decayed (classic) + flat (build_with_ai)
+│   ├── checkpoint-xp.ts     # Per-part checkpoint XP (build_with_ai)
+│   ├── rating-xp.ts         # resolveRatingXP — which (proof_type, part) carries rating XP
+│   ├── rank-bonus.ts        # Cross-cohort speed-rank bonus (classic only)
 │   ├── levels.ts            # XP → level mapping
 │   ├── team-codes.ts        # Shared join-code generator
 │   ├── upload-constraints.ts
 │   ├── require-auth.ts      # Student route guard
 │   └── require-instructor.ts
 ├── scripts/
-│   ├── seed.ts              # Populate test-cohort's achievements + sessions
+│   ├── seed.ts              # Populate test-cohort's achievements + sessions (classic)
+│   ├── seed-bwai-template.ts    # Create the empty bwai-template cohort (idempotent)
+│   ├── seed-bwai-s<N>.ts        # One per Build with AI session, once sessions exist
 │   ├── schema.sql           # Original baseline — stale, see migrations
 │   └── migration-*.sql      # Every applied migration, in order — the real schema history
+├── __tests__/               # vitest — pure functions only, no DB
+├── vitest.config.ts         # Just the "@/" alias, to match tsconfig's path mapping
 ├── middleware.ts            # Auth session refresh
 ├── CLAUDE.md                # this file
 ├── AGENTS.md                # shorter quick-reference version of the same facts
@@ -191,7 +226,7 @@ These were considered and intentionally left out. Do not add them without an exp
 - Real-time websocket subscriptions (5–10 second polling is enough)
 - Email confirmation on signup (would slow down Session 1 registration)
 - Password reset flows (instructor manually resets via Supabase dashboard if needed)
-- Per-student leaderboards (XP is team-only)
+- Per-student leaderboards and individual XP for **classic** cohorts (XP is team-only there — `build_with_ai` cohorts are the deliberate exception, see "Build with AI" above)
 - Notifications of any kind
 - Mobile app
 - Internationalization

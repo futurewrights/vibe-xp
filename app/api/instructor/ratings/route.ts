@@ -1,4 +1,5 @@
 import { createServerClient } from "@/lib/supabase-server";
+import { resolveRatingXP } from "@/lib/rating-xp";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -7,9 +8,6 @@ async function checkAuth() {
   return cookieStore.get("instructor_auth")?.value === process.env.INSTRUCTOR_PASSCODE;
 }
 
-// Only build_log's "explain" part carries a rating-dependent XP mapping today
-// (proof_config.explain.rating_xp). Checkpoint ratings never change XP — "the
-// level doesn't change XP" — so this intentionally does nothing for them.
 async function recomputeRatingXP(
   supabase: ReturnType<typeof createServerClient>,
   submissionId: string,
@@ -26,11 +24,7 @@ async function recomputeRatingXP(
     proof_type: string;
     proof_config: Record<string, unknown>;
   } | null;
-  if (!achievement || achievement.proof_type !== "build_log" || part !== "explain") return;
-
-  const explainConfig = achievement.proof_config.explain as { rating_xp?: Record<string, number> } | undefined;
-  const map = explainConfig?.rating_xp;
-  if (!map) return;
+  if (!achievement) return;
 
   const { data: rating } = await supabase
     .from("ratings")
@@ -39,7 +33,7 @@ async function recomputeRatingXP(
     .eq("part", part)
     .maybeSingle();
 
-  const newRatingXp = rating ? (map[rating.level] ?? 0) : 0;
+  const newRatingXp = resolveRatingXP(achievement.proof_type, part, rating?.level ?? null, achievement.proof_config);
   await supabase.from("submissions").update({ rating_xp: newRatingXp }).eq("id", submissionId);
 }
 

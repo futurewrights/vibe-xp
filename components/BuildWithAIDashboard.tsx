@@ -195,7 +195,7 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
               className="animate-fade-up rounded-2xl px-5 py-8 text-center border border-indigo-400/20"
               style={{ background: "rgba(15,13,40,0.85)" }}
             >
-              <p className="text-white/50 text-sm">No activities yet — check back once your instructor adds today's session.</p>
+              <p className="text-white/50 text-sm">No activities yet — check back once your instructor adds today&apos;s session.</p>
             </div>
           ) : (
             (() => {
