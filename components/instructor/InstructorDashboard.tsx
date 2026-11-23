@@ -10,8 +10,8 @@ type Member = { id: string; name: string };
 
 type PendingSubmission = {
   id: string;
-  team_id: string;
-  team_name: string;
+  team_id?: string;
+  team_name?: string;
   student_name: string;
   achievement_title: string;
   achievement_xp: number;
@@ -336,6 +336,8 @@ type Props = {
   bwaiPendingApprovals: BwaiPendingApproval[];
   bwaiRatingQueue: BwaiRatingQueueItem[];
   bwaiStudentsEvidence: StudentEvidence[];
+  bwaiAllPending: PendingSubmission[];
+  bwaiAllApproved: PendingSubmission[];
 };
 
 type Tab = "submissions" | "teams" | "achievements" | "session" | "leaderboard" | "messages" | "review" | "observe" | "students";
@@ -344,7 +346,7 @@ type GroupBy = "team" | "student" | "achievement";
 function groupSubmissions(submissions: PendingSubmission[], groupBy: GroupBy): [string, PendingSubmission[]][] {
   const map = new Map<string, PendingSubmission[]>();
   for (const s of submissions) {
-    const key = groupBy === "team" ? s.team_name : groupBy === "student" ? s.student_name : s.achievement_title;
+    const key = groupBy === "team" ? (s.team_name ?? "—") : groupBy === "student" ? s.student_name : s.achievement_title;
     if (!map.has(key)) map.set(key, []);
     map.get(key)!.push(s);
   }
@@ -380,7 +382,7 @@ function SubmissionGroups({
                     <p className="font-semibold text-sm">{s.achievement_title}</p>
                     <p className="text-xs text-zinc-500 mt-0.5">
                       {groupBy !== "student" && <>{s.student_name} · </>}
-                      {groupBy !== "team" && <>{s.team_name} · </>}
+                      {groupBy !== "team" && s.team_name && <>{s.team_name} · </>}
                       {new Date(s.submitted_at).toLocaleTimeString()}
                     </p>
                   </div>
@@ -463,10 +465,11 @@ function SubmissionGroups({
   );
 }
 
-export default function InstructorDashboard({ pending, approved, teams, teamlessStudents, cohortStudents, sessions, activeSession, nextAchievement, lastUnlockedAchievement, sessionAchievements, chatEnabled: initialChatEnabled, cohort, bwaiPendingApprovals, bwaiRatingQueue, bwaiStudentsEvidence }: Props) {
+export default function InstructorDashboard({ pending, approved, teams, teamlessStudents, cohortStudents, sessions, activeSession, nextAchievement, lastUnlockedAchievement, sessionAchievements, chatEnabled: initialChatEnabled, cohort, bwaiPendingApprovals, bwaiRatingQueue, bwaiStudentsEvidence, bwaiAllPending, bwaiAllApproved }: Props) {
   const router = useRouter();
   const isBuildWithAI = cohort.course_type === "build_with_ai";
   const [tab, setTab] = useState<Tab>(isBuildWithAI ? "review" : "submissions");
+  const [reviewSubView, setReviewSubView] = useState<"review" | "all">("review");
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
   const [ratingBusy, setRatingBusy] = useState<string | null>(null);
   const [ratingDrafts, setRatingDrafts] = useState<Record<string, { level: string; help_given: string; example: string }>>({});
@@ -475,6 +478,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
   const [observeMessage, setObserveMessage] = useState("");
   const [chatEnabled, setChatEnabled] = useState(initialChatEnabled);
   const [groupBy, setGroupBy] = useState<GroupBy>("team");
+  const [bwaiGroupBy, setBwaiGroupBy] = useState<GroupBy>("student");
 
   // Instructor <-> student messages — fetched/polled here (not inside
   // MessagesTab) so the tab bar's unread badge stays live no matter which
@@ -1287,7 +1291,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
             {t === "submissions"
               ? `Submissions${pending.length > 0 ? ` (${pending.length} pending)` : ""}`
               : t === "review"
-              ? `Review${bwaiPendingApprovals.length + bwaiRatingQueue.filter((i) => !i.existing_rating).length > 0 ? ` (${bwaiPendingApprovals.length + bwaiRatingQueue.filter((i) => !i.existing_rating).length})` : ""}`
+              ? `Submissions${bwaiPendingApprovals.length + bwaiRatingQueue.filter((i) => !i.existing_rating).length > 0 ? ` (${bwaiPendingApprovals.length + bwaiRatingQueue.filter((i) => !i.existing_rating).length})` : ""}`
               : t === "messages"
               ? `Messages${unreadMessagesTotal > 0 ? ` (${unreadMessagesTotal} new)` : ""}`
               : t === "leaderboard"
@@ -2313,8 +2317,25 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
           </div>
         )}
 
-        {/* ── Review (Build with AI) ── */}
+        {/* ── Submissions (Build with AI) ── */}
         {tab === "review" && (
+          <div className="flex flex-col gap-6">
+            {/* Review / All toggle */}
+            <div className="flex gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-1 w-fit">
+              {(["review", "all"] as const).map((v) => (
+                <button
+                  key={v}
+                  onClick={() => setReviewSubView(v)}
+                  className={`cursor-pointer px-4 py-1.5 text-xs font-semibold rounded-md capitalize transition-colors ${
+                    reviewSubView === v ? "bg-indigo-600 text-white" : "text-zinc-500 hover:text-zinc-300"
+                  }`}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+
+            {reviewSubView === "review" ? (
           <div className="flex flex-col gap-8">
             <div>
               <h2 className="text-sm font-bold text-white mb-3">Needs approval</h2>
@@ -2432,6 +2453,100 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                 </div>
               )}
             </div>
+          </div>
+            ) : (
+          <div>
+            {/* Grouping dropdown */}
+            <div className="flex items-center gap-2 mb-6">
+              <span className="text-xs text-zinc-500">Group by:</span>
+              <select
+                value={bwaiGroupBy}
+                onChange={(e) => setBwaiGroupBy(e.target.value as GroupBy)}
+                className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer border border-zinc-700"
+              >
+                <option value="student">Student</option>
+                <option value="achievement">Achievement</option>
+              </select>
+            </div>
+
+            {/* ── Pending section ── */}
+            <div className="mb-8">
+              <h2 className="text-sm font-bold text-amber-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+                Pending · {bwaiAllPending.length}
+              </h2>
+              {bwaiAllPending.length === 0 ? (
+                <p className="text-zinc-600 text-sm">Nothing pending. All caught up.</p>
+              ) : (
+                <SubmissionGroups
+                  submissions={bwaiAllPending}
+                  groupBy={bwaiGroupBy}
+                  renderActions={(s) => (
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-zinc-500">XP:</span>
+                        <input
+                          type="number"
+                          value={xpOverrides[s.id] ?? s.achievement_xp}
+                          onChange={(e) =>
+                            setXpOverrides((prev) => ({ ...prev, [s.id]: parseInt(e.target.value) || 0 }))
+                          }
+                          className="w-16 bg-zinc-800 text-white rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-indigo-500"
+                        />
+                      </div>
+                      <button
+                        disabled={busy === s.id}
+                        onClick={() => handleApprove(s.id, xpOverrides[s.id] ?? s.achievement_xp)}
+                        className="cursor-pointer bg-green-700 hover:bg-green-600 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors"
+                      >
+                        Approve
+                      </button>
+                      <button
+                        disabled={busy === s.id}
+                        onClick={() => handleReject(s.id)}
+                        className="cursor-pointer bg-zinc-700 hover:bg-zinc-600 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+                  onScreenshot={setLightbox}
+                  busy={busy}
+                />
+              )}
+            </div>
+
+            {/* Divider */}
+            <div className="border-t border-zinc-800 mb-8" />
+
+            {/* ── Approved section ── */}
+            <div>
+              <h2 className="text-sm font-bold text-emerald-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+                Approved · {bwaiAllApproved.length}
+              </h2>
+              {bwaiAllApproved.length === 0 ? (
+                <p className="text-zinc-600 text-sm">No approved submissions yet.</p>
+              ) : (
+                <SubmissionGroups
+                  submissions={bwaiAllApproved}
+                  groupBy={bwaiGroupBy}
+                  renderActions={(s) => (
+                    <button
+                      disabled={busy === s.id}
+                      onClick={() => handleRetract(s.id)}
+                      className="cursor-pointer bg-zinc-800 hover:bg-rose-900 disabled:opacity-50 text-zinc-400 hover:text-rose-300 text-xs font-semibold px-4 py-2 rounded-lg transition-colors border border-zinc-700 hover:border-rose-800"
+                    >
+                      {busy === s.id ? "Retracting…" : "Retract"}
+                    </button>
+                  )}
+                  onScreenshot={setLightbox}
+                  busy={busy}
+                />
+              )}
+            </div>
+          </div>
+            )}
           </div>
         )}
 

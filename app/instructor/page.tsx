@@ -249,6 +249,18 @@ export default async function InstructorPage() {
     latestNextDayFlag: string | null;
   };
   const bwaiStudentsEvidence: StudentEvidence[] = [];
+  const bwaiAllPending: {
+    id: string;
+    student_name: string;
+    achievement_title: string;
+    achievement_xp: number;
+    proof_type: string;
+    proof_data: Record<string, unknown>;
+    proof_config: Record<string, unknown>;
+    screenshot_url: string | null;
+    submitted_at: string;
+  }[] = [];
+  const bwaiAllApproved: typeof bwaiAllPending = [];
 
   if (buildWithAI) {
     const { data: cohortAchRows } = await supabase
@@ -277,6 +289,23 @@ export default async function InstructorPage() {
       const ach = achById.get(s.achievement_id);
       if (!ach) continue;
       const studentName = (s.students as unknown as { display_name: string } | null)?.display_name ?? "Unknown";
+
+      const allShaped = {
+        id: s.id,
+        student_name: studentName,
+        achievement_title: ach.title,
+        achievement_xp: ach.xp,
+        proof_type: ach.proof_type,
+        proof_data: s.proof_data as Record<string, unknown>,
+        proof_config: (ach.proof_config ?? {}) as Record<string, unknown>,
+        screenshot_url: s.screenshot_url,
+        submitted_at: s.submitted_at,
+      };
+      if (s.status === "pending") {
+        bwaiAllPending.push(allShaped);
+      } else {
+        bwaiAllApproved.push(allShaped);
+      }
 
       if (s.status === "pending") {
         bwaiPendingApprovals.push({
@@ -336,6 +365,8 @@ export default async function InstructorPage() {
         }
       }
     }
+
+    bwaiAllApproved.sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
 
     // Students tab: evidence for the cohort's active session only.
     const sessionSubs = (bwaiSubsRaw ?? []).filter((s) => sessionAchIds.includes(s.achievement_id));
@@ -426,6 +457,8 @@ export default async function InstructorPage() {
       bwaiPendingApprovals={bwaiPendingApprovals}
       bwaiRatingQueue={bwaiRatingQueue}
       bwaiStudentsEvidence={bwaiStudentsEvidence}
+      bwaiAllPending={bwaiAllPending}
+      bwaiAllApproved={bwaiAllApproved}
     />
   );
 }
