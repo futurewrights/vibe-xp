@@ -463,7 +463,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
   const [ratingBusy, setRatingBusy] = useState<string | null>(null);
   const [ratingDrafts, setRatingDrafts] = useState<Record<string, { level: string; help_given: string; example: string }>>({});
-  const [observeForm, setObserveForm] = useState({ student_id: "", criterion: "", level: "", help_given: "", example: "", next_day_flag: "", observer: "" });
+  const [observeForm, setObserveForm] = useState({ student_id: "", criterion: "", level: "", help_given: "none", example: "", next_day_flag: "", observer: "" });
   const [observeBusy, setObserveBusy] = useState(false);
   const [observeMessage, setObserveMessage] = useState("");
   const [chatEnabled, setChatEnabled] = useState(initialChatEnabled);
@@ -689,7 +689,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
     return (
       ratingDrafts[key] ?? {
         level: item.existing_rating?.level ?? "",
-        help_given: item.existing_rating?.help_given ?? "",
+        help_given: item.existing_rating?.help_given ?? "none",
         example: item.existing_rating?.example ?? "",
       }
     );
@@ -750,7 +750,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
       return;
     }
     setObserveMessage("Saved.");
-    setObserveForm({ student_id: "", criterion: "", level: "", help_given: "", example: "", next_day_flag: "", observer: "" });
+    setObserveForm({ student_id: "", criterion: "", level: "", help_given: "none", example: "", next_day_flag: "", observer: "" });
   }
 
   async function handleGrantXP(teamId: string, xp: number, reason: string) {
@@ -2395,16 +2395,18 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                               </button>
                             ))}
                           </div>
-                          <select
-                            value={draft.help_given}
-                            onChange={(e) => setRatingDraft(item, { help_given: e.target.value })}
-                            className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
-                          >
-                            <option value="">Help given…</option>
-                            {Object.entries(HELP_LABELS).map(([v, l]) => (
-                              <option key={v} value={v}>{l}</option>
-                            ))}
-                          </select>
+                          <div className="flex items-center gap-2">
+                            <label className="text-xs text-zinc-500 shrink-0">Help given</label>
+                            <select
+                              value={draft.help_given}
+                              onChange={(e) => setRatingDraft(item, { help_given: e.target.value })}
+                              className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
+                            >
+                              {Object.entries(HELP_LABELS).map(([v, l]) => (
+                                <option key={v} value={v}>{l}</option>
+                              ))}
+                            </select>
+                          </div>
                           <input
                             value={draft.example}
                             onChange={(e) => setRatingDraft(item, { example: e.target.value })}
@@ -2475,16 +2477,18 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                 </button>
               ))}
             </div>
-            <select
-              value={observeForm.help_given}
-              onChange={(e) => setObserveForm((p) => ({ ...p, help_given: e.target.value }))}
-              className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
-            >
-              <option value="">Help given…</option>
-              {Object.entries(HELP_LABELS).map(([v, l]) => (
-                <option key={v} value={v}>{l}</option>
-              ))}
-            </select>
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-zinc-500 shrink-0">Help given</label>
+              <select
+                value={observeForm.help_given}
+                onChange={(e) => setObserveForm((p) => ({ ...p, help_given: e.target.value }))}
+                className="bg-zinc-800 text-zinc-200 text-xs rounded-lg px-3 py-2 outline-none border border-zinc-700 cursor-pointer w-fit"
+              >
+                {Object.entries(HELP_LABELS).map(([v, l]) => (
+                  <option key={v} value={v}>{l}</option>
+                ))}
+              </select>
+            </div>
             <input
               value={observeForm.example}
               onChange={(e) => setObserveForm((p) => ({ ...p, example: e.target.value }))}
