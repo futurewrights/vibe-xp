@@ -2381,7 +2381,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                         )}
                         <div className="flex flex-col gap-2 mt-3 border-t border-zinc-800 pt-3">
                           <div className="flex items-center gap-2">
-                            <label className="text-xs text-zinc-500 shrink-0">Level</label>
+                            <label className="text-xs text-zinc-500 shrink-0 w-20">Level</label>
                             <select
                               value={draft.level}
                               onChange={(e) => setRatingDraft(item, { level: e.target.value })}
@@ -2394,7 +2394,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                             </select>
                           </div>
                           <div className="flex items-center gap-2">
-                            <label className="text-xs text-zinc-500 shrink-0">Help given</label>
+                            <label className="text-xs text-zinc-500 shrink-0 w-20">Help given</label>
                             <select
                               value={draft.help_given}
                               onChange={(e) => setRatingDraft(item, { help_given: e.target.value })}
@@ -2461,7 +2461,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <label className="text-xs text-zinc-500 shrink-0">Level</label>
+              <label className="text-xs text-zinc-500 shrink-0 w-20">Level</label>
               <select
                 value={observeForm.level}
                 onChange={(e) => setObserveForm((p) => ({ ...p, level: e.target.value }))}
@@ -2474,7 +2474,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
               </select>
             </div>
             <div className="flex items-center gap-2">
-              <label className="text-xs text-zinc-500 shrink-0">Help given</label>
+              <label className="text-xs text-zinc-500 shrink-0 w-20">Help given</label>
               <select
                 value={observeForm.help_given}
                 onChange={(e) => setObserveForm((p) => ({ ...p, help_given: e.target.value }))}
