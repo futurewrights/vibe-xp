@@ -1,4 +1,13 @@
 import { QuizQuestion, QuizAnswer } from "@/lib/quiz-xp";
+import {
+  CapstoneConfig,
+  CapstoneField,
+  CapstoneProofData,
+  acceptFor,
+  allCapstoneFields,
+  allowedFormatsSentence,
+  fileMatchesKinds,
+} from "@/lib/capstone";
 
 export type ValidationResult = {
   valid: boolean;
@@ -163,5 +172,92 @@ export function validateComposite(
     if (!result.valid) return result;
   }
 
+  return { valid: true };
+}
+
+// capstone: every field the card declares is checked against its own kind.
+// A card is submitted or not — there's no partial credit and no grading here.
+export function validateCapstone(
+  proofData: Record<string, unknown>,
+  config: Record<string, unknown>
+): ValidationResult {
+  const cfg = config as unknown as CapstoneConfig;
+  const data = proofData as unknown as CapstoneProofData;
+  const values = data.values ?? {};
+  const files = data.files ?? {};
+
+  for (const field of allCapstoneFields(cfg)) {
+    const result = validateCapstoneField(field, values[field.id], files[field.id]);
+    if (!result.valid) return result;
+  }
+
+  return { valid: true };
+}
+
+function validateCapstoneField(
+  field: CapstoneField,
+  rawValue: string | undefined,
+  file: { url?: string; name?: string; type?: string } | undefined
+): ValidationResult {
+  const text = (rawValue ?? "").trim();
+  const hasFile = !!file?.url;
+
+  // An optional field that's been left alone is fine — but anything the
+  // student DID fill in still has to be valid.
+  const empty = !text && !hasFile;
+  if (empty) {
+    return field.required ? { valid: false, reason: `Fill in: ${field.label}` } : { valid: true };
+  }
+
+  switch (field.kind) {
+    case "short_text":
+    case "long_text":
+      return text ? { valid: true } : { valid: false, reason: `Fill in: ${field.label}` };
+
+    case "url": {
+      if (!text) return { valid: false, reason: `Fill in: ${field.label}` };
+      try {
+        const parsed = new URL(text);
+        if (!["http:", "https:"].includes(parsed.protocol)) {
+          return { valid: false, reason: `${field.label} needs to start with http:// or https://` };
+        }
+      } catch {
+        return { valid: false, reason: `${field.label} doesn't look like a valid link.` };
+      }
+      return { valid: true };
+    }
+
+    case "choice": {
+      const options = field.options ?? [];
+      return options.includes(text)
+        ? { valid: true }
+        : { valid: false, reason: `Pick one of the options for: ${field.label}` };
+    }
+
+    case "file":
+      if (!hasFile) return { valid: false, reason: `Add a file for: ${field.label}` };
+      return checkFileKind(field, file!);
+
+    case "text_or_file":
+      // Either half satisfies it; whichever one is there has to be valid.
+      if (hasFile) return checkFileKind(field, file!);
+      return text ? { valid: true } : { valid: false, reason: `Fill in: ${field.label}` };
+
+    default:
+      return { valid: false, reason: `Unknown field type for: ${field.label}` };
+  }
+}
+
+function checkFileKind(
+  field: CapstoneField,
+  file: { name?: string; type?: string }
+): ValidationResult {
+  const kinds = acceptFor(field);
+  if (!fileMatchesKinds(file.name ?? "", file.type ?? "", kinds)) {
+    return {
+      valid: false,
+      reason: `That file type doesn't work for ${field.label} — ${allowedFormatsSentence(kinds)}`,
+    };
+  }
   return { valid: true };
 }

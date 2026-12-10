@@ -10,6 +10,7 @@ import {
   validateQuiz,
   validateBuildLog,
   validateCheckpoint,
+  validateCapstone,
 } from "@/lib/validators";
 
 export async function runValidator(
@@ -39,6 +40,8 @@ export async function runValidator(
       return validateBuildLog(proofData, screenshotUrl, config);
     case "checkpoint":
       return validateCheckpoint(proofData, screenshotUrl, config);
+    case "capstone":
+      return validateCapstone(proofData, config);
     case "instructor_flag":
       // Always valid — lands in pending queue for instructor review
       return { valid: true };

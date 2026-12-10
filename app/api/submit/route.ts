@@ -7,6 +7,7 @@ import { Achievement } from "@/lib/types";
 import { calcTotalQuizXP, calcTotalFlatQuizXP, QuizQuestion, QuizAnswer } from "@/lib/quiz-xp";
 import { calcCheckpointXP, CheckpointConfig, CheckpointProofData } from "@/lib/checkpoint-xp";
 import { isBuildWithAI } from "@/lib/course-type";
+import { firstImageUrl } from "@/lib/capstone";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
@@ -109,25 +110,43 @@ export async function POST(request: Request) {
     mergedProofData.before = before.before;
   }
 
+  // capstone: thumbnails elsewhere read submissions.screenshot_url, so surface
+  // the first uploaded image there. Derived server-side so it can't drift from
+  // what was actually uploaded.
+  const effectiveScreenshotUrl =
+    achievement.proof_type === "capstone"
+      ? firstImageUrl(mergedProofData)
+      : screenshot_url ?? null;
+
   // Run validator
   const validationResult = await runValidator(
     achievement as Achievement,
     mergedProofData,
-    screenshot_url ?? null,
+    effectiveScreenshotUrl,
     teamId
   );
 
   // Determine status and XP
   const isInstructorFlag = achievement.proof_type === "instructor_flag";
   const isQuiz = achievement.proof_type === "quiz";
+  // A capstone card can be configured to wait for approval, the same way
+  // instructor_flag does. Unused today — every Day 2 card is auto-approved.
+  const capstoneNeedsApproval =
+    achievement.proof_type === "capstone" &&
+    (achievement.proof_config as { requires_approval?: boolean })?.requires_approval === true;
   let status: string;
   let xpAwarded: number;
   // Auto-graded submissions are confirmed now; the rank bonus is assigned by
   // the re-rank pass below (by submitted_at). instructor_flag waits for approval.
   // Build with AI has no speed-rank bonus, so it never needs re-ranking.
-  const isConfirmingNow = !buildWithAI && !isInstructorFlag && validationResult.valid;
+  const isConfirmingNow =
+    !buildWithAI && !isInstructorFlag && !capstoneNeedsApproval && validationResult.valid;
 
   if (isInstructorFlag) {
+    status = "pending";
+    xpAwarded = 0;
+  } else if (validationResult.valid && capstoneNeedsApproval) {
+    // Validated like any other capstone, but held for the instructor.
     status = "pending";
     xpAwarded = 0;
   } else if (validationResult.valid) {
@@ -143,7 +162,7 @@ export async function POST(request: Request) {
       baseXp = calcCheckpointXP(
         mergedProofData as CheckpointProofData,
         achievement.proof_config as CheckpointConfig,
-        screenshot_url ?? null
+        effectiveScreenshotUrl
       );
     } else {
       baseXp = achievement.xp;
@@ -160,7 +179,7 @@ export async function POST(request: Request) {
     ? await supabase.from("submissions").update({
         student_id: user.id,
         proof_data: mergedProofData,
-        screenshot_url: screenshot_url ?? null,
+        screenshot_url: effectiveScreenshotUrl,
         status,
         xp_awarded: xpAwarded,
         submission_rank: null,
@@ -172,7 +191,7 @@ export async function POST(request: Request) {
         student_id: user.id,
         achievement_id: achievement.id,
         proof_data: mergedProofData,
-        screenshot_url: screenshot_url ?? null,
+        screenshot_url: effectiveScreenshotUrl,
         status,
         xp_awarded: xpAwarded,
       });
