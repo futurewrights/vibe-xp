@@ -4,8 +4,8 @@
  * Idempotent: upserts each day's session by (cohort_id, session_number) and
  * each card by (cohort_id, slug). A second run changes nothing.
  *
- * Per-day content lives in scripts/5day-content/. Adding Day 3 means writing
- * day3.ts and adding it to DAYS below — no other changes here.
+ * Per-day content lives in scripts/5day-content/. Adding a day means writing
+ * its data module and adding it to DAYS below — no other changes here.
  *
  * NOTE: this is a deliberate, narrow exception to CLAUDE.md's "only ever seed
  * BWAI-TEMPLATE" rule, approved for this cohort only. It targets one hard-coded
@@ -19,6 +19,9 @@ import * as dotenv from "dotenv";
 import * as path from "path";
 import { DayContent } from "./5day-content/types";
 import day2 from "./5day-content/day2";
+import day3 from "./5day-content/day3";
+import day4 from "./5day-content/day4";
+import day5 from "./5day-content/day5";
 
 dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 
@@ -32,15 +35,17 @@ const COHORT_ID = "f48d7560-4ba4-4290-82a4-bf40a7083030";
 const EXPECTED_NAME = "5-day-cohort";
 
 // Each new day gets appended here.
-const DAYS: DayContent[] = [day2];
+const DAYS: DayContent[] = [day2, day3, day4, day5];
 
-// Which day the dashboard should show once seeding finishes.
-const ACTIVE_SESSION = 2;
+// Only used to get a brand-new cohort started. Once a session is active,
+// changing days is the instructor's job via the dashboard — re-seeding
+// mid-course must never drag the class back to Day 2.
+const INITIAL_ACTIVE_SESSION = 2;
 
 async function main() {
   const { data: cohort, error } = await supabase
     .from("cohorts")
-    .select("id, name, join_code, course_type, xp_enabled")
+    .select("id, name, join_code, course_type, xp_enabled, active_session_id")
     .eq("id", COHORT_ID)
     .maybeSingle();
 
@@ -141,14 +146,21 @@ async function main() {
     }
   }
 
-  const { error: activeErr } = await supabase
-    .from("cohorts")
-    .update({ active_session_id: ACTIVE_SESSION })
-    .eq("id", COHORT_ID);
-  if (activeErr) throw new Error(`active_session_id: ${activeErr.message}`);
+  // Only set the active session when the cohort has none yet. Re-seeding
+  // during the course leaves whatever day the instructor is on alone.
+  if (cohort.active_session_id === null) {
+    const { error: activeErr } = await supabase
+      .from("cohorts")
+      .update({ active_session_id: INITIAL_ACTIVE_SESSION })
+      .eq("id", COHORT_ID);
+    if (activeErr) throw new Error(`active_session_id: ${activeErr.message}`);
+    console.log(`\nactive_session_id was null → set to ${INITIAL_ACTIVE_SESSION}.`);
+  } else {
+    console.log(`\nactive_session_id left as ${cohort.active_session_id} (the instructor owns this).`);
+  }
 
-  console.log(`\nInserted ${inserted}, updated ${updated}. active_session_id = ${ACTIVE_SESSION}.`);
-  console.log("All cards start locked — unlock them from the instructor dashboard.");
+  console.log(`Inserted ${inserted}, updated ${updated}.`);
+  console.log("New cards start locked — unlock them from the instructor dashboard.");
 }
 
 main().catch((e) => {
