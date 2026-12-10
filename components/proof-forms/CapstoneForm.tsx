@@ -327,14 +327,9 @@ export default function CapstoneForm({
             <>
               <div className="border-t border-white/10" />
               <div className="flex flex-col gap-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-xs font-bold text-white/70 uppercase tracking-widest">
-                    🧠 Show your thinking
-                  </h2>
-                  <span className="text-xs font-bold text-amber-200 border border-amber-400/40 px-2 py-0.5 rounded-full">
-                    Required
-                  </span>
-                </div>
+                <h2 className="text-xs font-bold text-white/70 uppercase tracking-widest">
+                  🧠 Show your thinking
+                </h2>
                 <p className="text-sm text-white/50 leading-relaxed">{config.thinking.question}</p>
               </div>
 
