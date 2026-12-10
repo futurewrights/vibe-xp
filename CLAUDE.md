@@ -136,6 +136,8 @@ If you ever feel tempted to cache total XP — don't. Just don't.
 
 ### Achievements are data, not code
 
+**`docs/adding-achievements.md` is the long-form reference** for turning a description or session outline into a working achievement: the `proof_type`/`proof_config` decision tree, XP mechanics, the slug-prefix gotcha, a worked example, and how content gets from `test-cohort` into a real cohort. This section is the summary.
+
 The achievement catalog lives in the `achievements` table (per-cohort — see "Cohorts" above), seeded for `test-cohort` from `scripts/seed.ts`. New achievements never require schema changes or React component changes — only a new row and (occasionally) a new validator + form component. They're also editable live from the instructor dashboard's Achievements tab, including a quiz-question editor for `proof_type: "quiz"` achievements (editing there recomputes the achievement's `xp` as the sum of its questions' XP).
 
 When adding achievements for Sessions 2–10, the workflow is:
