@@ -1,5 +1,6 @@
 import { requireAuth } from "@/lib/require-auth";
 import { createServerClient } from "@/lib/supabase-server";
+import { isBuildWithAI } from "@/lib/course-type";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import DarkBackground from "@/components/DarkBackground";
@@ -29,22 +30,34 @@ export default async function SubmissionsPage() {
     .eq("id", user.id)
     .single();
 
-  if (!student?.team_id) redirect("/team-setup");
-
-  const team = student.teams as unknown as { name: string; emoji: string | null };
-
-  const { data: subsRaw } = await supabase
-    .from("submissions")
-    .select("id, student_id, xp_awarded, bonus_xp, submission_rank, status, submitted_at, students(display_name), achievements(title, session_number)")
-    .eq("team_id", student.team_id)
-    .order("submitted_at", { ascending: false });
+  if (!student) redirect("/login");
 
   const { data: cohortRow } = await supabase
     .from("cohorts")
-    .select("xp_enabled")
+    .select("course_type, xp_enabled")
     .eq("id", student.cohort_id)
     .maybeSingle();
+  const buildWithAI = !!cohortRow && isBuildWithAI(cohortRow);
   const xpEnabled = cohortRow?.xp_enabled !== false;
+
+  // Build with AI students never join a team, so only classic students get
+  // bounced to team setup. Without this they can't open their own submissions.
+  if (!buildWithAI && !student.team_id) redirect("/team-setup");
+
+  const team = buildWithAI
+    ? null
+    : (student.teams as unknown as { name: string; emoji: string | null } | null);
+
+  // Classic lists the whole team's submissions; Build with AI has no team, so
+  // it lists the student's own.
+  const subsQuery = supabase
+    .from("submissions")
+    .select("id, student_id, xp_awarded, bonus_xp, submission_rank, status, submitted_at, students(display_name), achievements(title, session_number)")
+    .order("submitted_at", { ascending: false });
+
+  const { data: subsRaw } = buildWithAI
+    ? await subsQuery.eq("student_id", user.id)
+    : await subsQuery.eq("team_id", student.team_id as string);
 
   // Sessions are per-cohort now — scope to the student's cohort, key by session_number.
   const { data: sessionsRaw } = await supabase
@@ -106,10 +119,12 @@ export default async function SubmissionsPage() {
 
         <div className="animate-fade-up">
           <h1 className="text-2xl font-extrabold text-white leading-tight flex items-center gap-2">
-            <span>{team.emoji ?? "📋"}</span> {team.name} — Submissions
+            <span>{team?.emoji ?? "📋"}</span> {team ? `${team.name} — Submissions` : "My submissions"}
           </h1>
           <p className="text-white/50 text-sm mt-1">
-            Every submission from your team, newest first.
+            {team
+              ? "Every submission from your team, newest first."
+              : "Everything you've handed in, newest first."}
           </p>
         </div>
 
@@ -176,10 +191,15 @@ export default async function SubmissionsPage() {
                           </span>
                         </div>
                         <p className="text-xs text-white/45 mt-1">
-                          <span className={s.isMine ? "text-indigo-300 font-medium" : ""}>
-                            {s.name}{s.isMine ? " (you)" : ""}
-                          </span>
-                          {" · "}
+                          {/* Every row is this student's own when there's no team. */}
+                          {!buildWithAI && (
+                            <>
+                              <span className={s.isMine ? "text-indigo-300 font-medium" : ""}>
+                                {s.name}{s.isMine ? " (you)" : ""}
+                              </span>
+                              {" · "}
+                            </>
+                          )}
                           {when.toLocaleDateString([], { month: "short", day: "numeric" })}
                           {" "}
                           {when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
