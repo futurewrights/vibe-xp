@@ -42,3 +42,11 @@ next-env.d.ts
 
 # scripts cache
 /scripts/.cache
+
+# Course material handed to Claude as input — local only, not part of the app.
+# The implementation briefs, the capstone card content the seed data is copied
+# from, and the UI mockups. Code comments in scripts/5day-content/ still point
+# at the docs/ paths for anyone who has them locally.
+/Claude outputs/
+/docs/bwai-activities-stages-*.md
+/docs/images/
