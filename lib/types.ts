@@ -8,8 +8,17 @@ export type Cohort = {
   max_teams: number;
   max_team_members: number;
   course_type: "classic" | "build_with_ai";
+  // false → this cohort runs with no XP and no leaderboard.
+  xp_enabled: boolean;
   created_at: string;
 };
+
+// How a student is expected to work with AI on a capstone card.
+export type AiMode =
+  | "human_only"
+  | "ai_consultation"
+  | "human_ai_collaboration"
+  | "human_directed_ai_execution";
 
 export type Team = {
   id: string;
@@ -51,8 +60,22 @@ export type Achievement = {
   is_active: boolean;
   is_unlocked: boolean;
   activity_code: string | null;
-  activity_type: "build_log" | "quick_check" | "catch" | "milestone" | "checkpoint" | "reflect" | null;
+  // The category students and instructors think in. `proof_type` is the form
+  // and validator engine behind it — a new category can reuse an existing one.
+  activity_type:
+    | "build_log"
+    | "quick_check"
+    | "catch"
+    | "milestone"
+    | "checkpoint"
+    | "reflect"
+    | "capstone"
+    | null;
   ai_use: "no_ai" | "ai_helps" | null;
+  // Dashboard grouping for cohorts that use it; null falls back to block_number.
+  group_code: string | null;
+  group_title: string | null;
+  ai_mode: AiMode | null;
   lo_tags: string[] | null;
   criteria_tags: number[] | null;
 };
