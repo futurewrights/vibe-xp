@@ -39,7 +39,7 @@ export async function POST(request: Request) {
 
   const { data: cohort } = await supabase
     .from("cohorts")
-    .select("course_type, max_team_members")
+    .select("course_type, max_team_members, xp_enabled")
     .eq("id", student.cohort_id)
     .single();
   const buildWithAI = !!cohort && isBuildWithAI(cohort);
@@ -174,6 +174,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: validationResult.reason }, { status: 422 });
   }
 
+  // Belt and braces for cohorts that run without XP: whatever the achievement
+  // row or a scoring function says, nothing writes a non-zero value here.
+  if (cohort?.xp_enabled === false) xpAwarded = 0;
+
   // Insert or update (if resubmitting after rejection)
   const { error: insertError } = existing
     ? await supabase.from("submissions").update({
@@ -215,7 +219,12 @@ export async function POST(request: Request) {
     ok: true,
     status,
     xp_awarded: xpAwarded,
-    message: xpAwarded > 0 ? `Nice — +${xpAwarded} XP.` : "Submitted! Your instructor will review it.",
+    message:
+      cohort?.xp_enabled === false
+        ? "Submitted ✓"
+        : xpAwarded > 0
+        ? `Nice — +${xpAwarded} XP.`
+        : "Submitted! Your instructor will review it.",
     newly_unlocked: [],
   });
 }

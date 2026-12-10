@@ -4,6 +4,9 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import EmojiPickerInput from "@/components/EmojiPickerInput";
 import MessagesTab from "@/components/instructor/MessagesTab";
+import CapstoneEvidence from "@/components/instructor/CapstoneEvidence";
+import { AI_MODE_LABELS, AI_MODE_CLASSES, aiModeTag } from "@/lib/capstone";
+import { AiMode } from "@/lib/types";
 import { QuizQuestion, QuizAnswer, calcQuestionXP } from "@/lib/quiz-xp";
 
 type Member = { id: string; name: string };
@@ -142,6 +145,7 @@ type CohortInfo = {
   max_teams: number;
   max_team_members: number;
   course_type: "classic" | "build_with_ai";
+  xp_enabled: boolean;
 };
 
 type BwaiPendingApproval = {
@@ -310,6 +314,9 @@ type AchievementRow = {
   activity_code?: string | null;
   activity_type?: string | null;
   ai_use?: string | null;
+  group_code?: string | null;
+  group_title?: string | null;
+  ai_mode?: string | null;
   criteria_tags?: number[] | null;
 };
 
@@ -422,6 +429,16 @@ function SubmissionGroups({
                     ) : null;
                   })()}
                   {(() => {
+                    // Capstone cards carry their own labels in proof_config,
+                    // so they get a purpose-built view instead of a key dump.
+                    if (s.proof_type === "capstone") {
+                      return (
+                        <div className="bg-zinc-800 rounded-lg p-3">
+                          <CapstoneEvidence proofData={s.proof_data} proofConfig={s.proof_config} />
+                        </div>
+                      );
+                    }
+
                     // Quiz answers are structured records ({question_index,
                     // chosen_index, time_elapsed}), not strings — they need
                     // the achievement's own questions/options to make sense,
@@ -489,6 +506,8 @@ function SubmissionGroups({
 export default function InstructorDashboard({ pending, approved, teams, teamlessStudents, cohortStudents, sessions, activeSession, nextAchievement, lastUnlockedAchievement, sessionAchievements, chatEnabled: initialChatEnabled, cohort, bwaiPendingApprovals, bwaiRatingQueue, bwaiStudentsEvidence, bwaiAllPending, bwaiAllApproved }: Props) {
   const router = useRouter();
   const isBuildWithAI = cohort.course_type === "build_with_ai";
+  // Cohorts can run without XP; hide the numbers rather than show zeroes.
+  const xpEnabled = cohort.xp_enabled !== false;
   const [tab, setTab] = useState<Tab>(isBuildWithAI ? "review" : "submissions");
   const [reviewSubView, setReviewSubView] = useState<"review" | "all">("review");
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
@@ -1357,17 +1376,19 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                   groupBy={groupBy}
                   renderActions={(s) => (
                     <div className="flex items-center gap-3 flex-wrap">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-zinc-500">XP:</span>
-                        <input
-                          type="number"
-                          value={xpOverrides[s.id] ?? s.achievement_xp}
-                          onChange={(e) =>
-                            setXpOverrides((prev) => ({ ...prev, [s.id]: parseInt(e.target.value) || 0 }))
-                          }
-                          className="w-16 bg-zinc-800 text-white rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-indigo-500"
-                        />
-                      </div>
+                      {xpEnabled && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-zinc-500">XP:</span>
+                          <input
+                            type="number"
+                            value={xpOverrides[s.id] ?? s.achievement_xp}
+                            onChange={(e) =>
+                              setXpOverrides((prev) => ({ ...prev, [s.id]: parseInt(e.target.value) || 0 }))
+                            }
+                            className="w-16 bg-zinc-800 text-white rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-indigo-500"
+                          />
+                        </div>
+                      )}
                       <button
                         disabled={busy === s.id}
                         onClick={() => handleApprove(s.id, xpOverrides[s.id] ?? s.achievement_xp)}
@@ -1799,7 +1820,9 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                                       {ach.is_secret && (
                                         <span className="text-xs px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-medium">secret</span>
                                       )}
-                                      <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">+{ach.xp} XP</span>
+                                      {xpEnabled && (
+                                        <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">+{ach.xp} XP</span>
+                                      )}
                                       {ach.ai_use && (
                                         <span className="text-xs px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300 border border-violet-500/30 font-medium">
                                           {ach.ai_use === "no_ai" ? "🧠 No AI" : "🤝 AI helps"}
@@ -1808,6 +1831,33 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                                       {ach.activity_type && (
                                         <span className="text-xs px-1.5 py-0.5 rounded bg-zinc-700/40 text-zinc-400 font-medium">{ach.activity_type}</span>
                                       )}
+                                      {ach.group_code && (
+                                        <span className="text-xs px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 font-medium">
+                                          {ach.group_code}{ach.group_title ? ` · ${ach.group_title}` : ""}
+                                        </span>
+                                      )}
+                                      {ach.ai_mode && AI_MODE_LABELS[ach.ai_mode as AiMode] && (
+                                        <span className={`text-xs px-1.5 py-0.5 rounded border font-medium ${AI_MODE_CLASSES[ach.ai_mode as AiMode]}`}>
+                                          {aiModeTag(ach.ai_mode as AiMode, !!(ach.proof_config as { ai_optional?: boolean })?.ai_optional)}
+                                        </span>
+                                      )}
+                                      {/* Instructor-only: students never see duration or capabilities. */}
+                                      {typeof (ach.proof_config as { duration_min?: number })?.duration_min === "number" && (
+                                        <span className="text-xs px-1.5 py-0.5 rounded bg-zinc-700/40 text-zinc-400 font-medium">
+                                          ⏱ {(ach.proof_config as { duration_min?: number }).duration_min} min
+                                          {(ach.proof_config as { duration_estimated?: boolean }).duration_estimated ? " (est.)" : ""}
+                                        </span>
+                                      )}
+                                      {((ach.proof_config as { capabilities?: { primary?: string[] } })?.capabilities?.primary ?? []).map((cap) => (
+                                        <span key={cap} className="text-xs px-1.5 py-0.5 rounded bg-zinc-700/40 text-zinc-200 font-bold">
+                                          {cap}
+                                        </span>
+                                      ))}
+                                      {((ach.proof_config as { capabilities?: { secondary?: string[] } })?.capabilities?.secondary ?? []).map((cap) => (
+                                        <span key={cap} className="text-xs px-1.5 py-0.5 rounded bg-zinc-700/40 text-zinc-400 font-medium">
+                                          {cap}
+                                        </span>
+                                      ))}
                                     </div>
                                     <p className="text-xs text-zinc-500 mt-0.5 truncate">{ach.description}</p>
                                     {ach.criteria_tags && ach.criteria_tags.length > 0 && (
@@ -2383,7 +2433,7 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                             )}
                             {s.student_name} — {s.achievement_title}
                           </p>
-                          <p className="text-xs text-zinc-500">+{s.achievement_xp} XP</p>
+                          {xpEnabled && <p className="text-xs text-zinc-500">+{s.achievement_xp} XP</p>}
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <button
@@ -2402,9 +2452,13 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                           </button>
                         </div>
                       </div>
-                      {renderBuildWithAIEvidence(s.proof_data).map((line, i) => (
-                        <p key={i} className="text-xs text-zinc-400">{line}</p>
-                      ))}
+                      {s.proof_type === "capstone" ? (
+                        <CapstoneEvidence proofData={s.proof_data} proofConfig={s.proof_config} />
+                      ) : (
+                        renderBuildWithAIEvidence(s.proof_data).map((line, i) => (
+                          <p key={i} className="text-xs text-zinc-400">{line}</p>
+                        ))
+                      )}
                       {s.screenshot_url && (
                         <img
                           src={s.screenshot_url}
@@ -2539,17 +2593,19 @@ export default function InstructorDashboard({ pending, approved, teams, teamless
                   groupBy={bwaiGroupBy}
                   renderActions={(s) => (
                     <div className="flex items-center gap-3 flex-wrap">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-zinc-500">XP:</span>
-                        <input
-                          type="number"
-                          value={xpOverrides[s.id] ?? s.achievement_xp}
-                          onChange={(e) =>
-                            setXpOverrides((prev) => ({ ...prev, [s.id]: parseInt(e.target.value) || 0 }))
-                          }
-                          className="w-16 bg-zinc-800 text-white rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-indigo-500"
-                        />
-                      </div>
+                      {xpEnabled && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-zinc-500">XP:</span>
+                          <input
+                            type="number"
+                            value={xpOverrides[s.id] ?? s.achievement_xp}
+                            onChange={(e) =>
+                              setXpOverrides((prev) => ({ ...prev, [s.id]: parseInt(e.target.value) || 0 }))
+                            }
+                            className="w-16 bg-zinc-800 text-white rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-indigo-500"
+                          />
+                        </div>
+                      )}
                       <button
                         disabled={busy === s.id}
                         onClick={() => handleApprove(s.id, xpOverrides[s.id] ?? s.achievement_xp)}

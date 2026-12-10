@@ -8,6 +8,13 @@ import UnlockPoller from "@/components/UnlockPoller";
 import BonusToaster from "@/components/BonusToaster";
 import InstructorChat from "@/components/InstructorChat";
 
+// "Design - Evaluate alternative solutions" → "Evaluate alternative solutions".
+// Only used when rows sit under a group header, which already names the stage.
+function stripStagePrefix(title: string): string {
+  const i = title.indexOf(" - ");
+  return i === -1 ? title : title.slice(i + 3);
+}
+
 const LEVEL_GRADIENTS: Record<string, string> = {
   "Builder":          "from-slate-400 to-slate-500",
   "Creator":          "from-blue-400 to-cyan-500",
@@ -29,9 +36,11 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
 
   const { data: cohort } = await supabase
     .from("cohorts")
-    .select("id, name, join_code, active_session_id, chat_enabled")
+    .select("id, name, join_code, active_session_id, chat_enabled, xp_enabled")
     .eq("id", student!.cohort_id)
     .maybeSingle();
+
+  const xpEnabled = cohort?.xp_enabled !== false;
 
   const { data: session } = cohort?.active_session_id
     ? await supabase
@@ -82,10 +91,17 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
     return s?.status === "auto_approved" || s?.status === "approved";
   }).length;
 
+  // Used instead of the XP bar when this cohort runs without XP.
+  const activitiesLeft = Math.max(0, unlockedAchievements.length - doneCount);
+  const todayProgress = unlockedAchievements.length
+    ? Math.round((doneCount / unlockedAchievements.length) * 100)
+    : 0;
+
   return (
     <>
       <DashboardScrollManager />
-      <BonusToaster />
+      {/* No XP in this cohort means no bonus to announce. */}
+      {xpEnabled && <BonusToaster />}
 
       <main
         className="min-h-screen text-slate-900 px-4 py-10 relative overflow-x-hidden"
@@ -103,13 +119,15 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
               <p className="text-2xl font-extrabold text-white leading-tight">{student?.display_name}</p>
             </div>
             <div className="flex items-center gap-2">
-              <Link
-                href={cohort?.join_code ? `/leaderboard/${cohort.join_code}` : "/leaderboard"}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/20 text-white/70 text-sm font-semibold hover:border-white/40 hover:text-white transition-all duration-200"
-                style={{ background: "rgba(255,255,255,0.08)" }}
-              >
-                🏆 Leaderboard
-              </Link>
+              {xpEnabled && (
+                <Link
+                  href={cohort?.join_code ? `/leaderboard/${cohort.join_code}` : "/leaderboard"}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/20 text-white/70 text-sm font-semibold hover:border-white/40 hover:text-white transition-all duration-200"
+                  style={{ background: "rgba(255,255,255,0.08)" }}
+                >
+                  🏆 Leaderboard
+                </Link>
+              )}
               <Link
                 href="/dashboard/submissions"
                 className="flex items-center gap-2 px-4 py-2 rounded-xl border border-white/20 text-white/70 text-sm font-semibold hover:border-white/40 hover:text-white transition-all duration-200"
@@ -138,23 +156,50 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
                   <h1 className="text-2xl font-extrabold text-white leading-tight">{student?.display_name}</h1>
                   {cohort?.name && <p className="text-white/40 text-xs mt-0.5">Class: {cohort.name}</p>}
                 </div>
-                <div className="text-right">
-                  <p className="text-4xl font-black text-white tabular-nums">{totalXp}</p>
-                  <p className="text-white/60 text-xs font-semibold uppercase tracking-wide">XP</p>
-                </div>
+                {xpEnabled && (
+                  <div className="text-right">
+                    <p className="text-4xl font-black text-white tabular-nums">{totalXp}</p>
+                    <p className="text-white/60 text-xs font-semibold uppercase tracking-wide">XP</p>
+                  </div>
+                )}
               </div>
 
-              {levelInfo.nextThreshold && (
+              {xpEnabled ? (
+                levelInfo.nextThreshold && (
+                  <div>
+                    <div className="flex justify-between text-xs text-white/60 mb-1.5">
+                      <span className="font-semibold text-white/80">{levelInfo.name}</span>
+                      <span>{levelInfo.xpToNext} XP to next level</span>
+                    </div>
+                    <div className="h-3 bg-white/15 rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full animate-xp-fill"
+                        style={{
+                          width: `${progress}%`,
+                          background: "linear-gradient(to right, #a5b4fc, #e879f9)",
+                          boxShadow: "0 0 12px rgba(167,139,250,0.7)",
+                        }}
+                      />
+                    </div>
+                  </div>
+                )
+              ) : (
+                // No XP in this cohort — progress through today's activities
+                // stands in for the level bar.
                 <div>
                   <div className="flex justify-between text-xs text-white/60 mb-1.5">
-                    <span className="font-semibold text-white/80">{levelInfo.name}</span>
-                    <span>{levelInfo.xpToNext} XP to next level</span>
+                    <span className="font-semibold text-white/80">Today&apos;s progress</span>
+                    <span>
+                      {activitiesLeft === 0
+                        ? "All done for today 🎉"
+                        : `${activitiesLeft} ${activitiesLeft === 1 ? "activity" : "activities"} left today`}
+                    </span>
                   </div>
                   <div className="h-3 bg-white/15 rounded-full overflow-hidden">
                     <div
                       className="h-full rounded-full animate-xp-fill"
                       style={{
-                        width: `${progress}%`,
+                        width: `${todayProgress}%`,
                         background: "linear-gradient(to right, #a5b4fc, #e879f9)",
                         boxShadow: "0 0 12px rgba(167,139,250,0.7)",
                       }}
@@ -168,9 +213,15 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
               className="px-6 py-3 flex items-center justify-between border-t border-white/10"
               style={{ background: "rgba(255,255,255,0.08)" }}
             >
-              <span className={`text-xs font-bold px-3 py-1 rounded-full text-white bg-gradient-to-r ${levelGradient}`}>
-                Level {levelInfo.level} · {levelInfo.name}
-              </span>
+              {xpEnabled ? (
+                <span className={`text-xs font-bold px-3 py-1 rounded-full text-white bg-gradient-to-r ${levelGradient}`}>
+                  Level {levelInfo.level} · {levelInfo.name}
+                </span>
+              ) : (
+                <span className="text-xs font-bold px-3 py-1 rounded-full text-white bg-white/15">
+                  Day {session?.session_number ?? "—"}
+                </span>
+              )}
               <span className="text-xs text-white/50 font-medium">
                 {unlockedAchievements.length === 0 ? "🔒 locked" : `${doneCount} / ${unlockedAchievements.length} done`}
               </span>
@@ -201,32 +252,64 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
           ) : (
             (() => {
               const allAchs = achievements ?? [];
-              const blockMap = new Map<number, typeof allAchs>();
+
+              // Cohorts whose activities carry a group_code (e.g. P1 "Define
+              // the problem") group by that instead of block_number. Everything
+              // else keeps the original "Block N" grouping untouched.
+              const grouped = allAchs.some((a) => a.group_code);
+
+              const groupMap = new Map<string, typeof allAchs>();
               for (const a of allAchs) {
-                if (!blockMap.has(a.block_number)) blockMap.set(a.block_number, []);
-                blockMap.get(a.block_number)!.push(a);
+                const key = grouped ? a.group_code ?? "—" : String(a.block_number);
+                if (!groupMap.has(key)) groupMap.set(key, []);
+                groupMap.get(key)!.push(a);
               }
-              const blocks = Array.from(blockMap.entries())
-                .sort(([a], [b]) => a - b)
-                .map(([blockNum, items]) => ({
-                  blockNum,
-                  items: [...items].sort((a, b) =>
+
+              const blocks = Array.from(groupMap.entries())
+                .map(([key, items]) => {
+                  const sorted = [...items].sort((a, b) =>
                     a.sort_order === 0 ? 1 : b.sort_order === 0 ? -1 : a.sort_order - b.sort_order
-                  ),
-                }));
+                  );
+                  return {
+                    key,
+                    items: sorted,
+                    // Groups run in the order their first activity does.
+                    rank: Math.min(...items.map((a) => a.sort_order ?? 0)),
+                    code: grouped ? sorted[0]?.group_code ?? null : null,
+                    title: grouped ? sorted[0]?.group_title ?? "" : `Block ${key}`,
+                  };
+                })
+                .sort((a, b) => (grouped ? a.rank - b.rank : Number(a.key) - Number(b.key)));
 
               let globalIdx = 0;
 
               return (
                 <div className="animate-fade-up flex flex-col gap-4" style={{ animationDelay: "0.1s" }}>
-                  {blocks.map(({ blockNum, items }) => (
+                  {blocks.map(({ key, items, code, title }) => {
+                    const groupDone = items.filter((a) => {
+                      if (!a.is_unlocked) return false;
+                      const s = mySubsMap.get(a.id);
+                      return s?.status === "auto_approved" || s?.status === "approved";
+                    }).length;
+
+                    return (
                     <div
-                      key={blockNum}
+                      key={key}
                       className="rounded-2xl border border-indigo-400/20 overflow-hidden"
                       style={{ background: "rgba(15,13,40,0.85)" }}
                     >
-                      <div className="px-4 pt-4 pb-2 border-b border-white/5">
-                        <h2 className="text-xs font-bold text-white/30 uppercase tracking-widest">Block {blockNum}</h2>
+                      <div className="px-4 pt-4 pb-2 border-b border-white/5 flex items-center gap-2">
+                        {code && (
+                          <span className="text-xs font-bold text-indigo-200 bg-indigo-500/25 border border-indigo-400/30 px-2 py-0.5 rounded-md shrink-0">
+                            {code}
+                          </span>
+                        )}
+                        <h2 className="text-xs font-bold text-white/30 uppercase tracking-widest flex-1 min-w-0 truncate">
+                          {title}
+                        </h2>
+                        <span className="text-xs text-white/30 font-medium tabular-nums shrink-0">
+                          {groupDone} / {items.length}
+                        </span>
                       </div>
                       <div className="flex flex-col divide-y divide-white/15">
                         {items.map((achievement) => {
@@ -263,7 +346,7 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
                                     <span className="text-xs font-mono text-white/30 shrink-0">{achievement.activity_code}</span>
                                   )}
                                   <p className={`text-sm font-semibold truncate ${isApproved ? "text-white/40 line-through" : isLocked ? "text-white/40" : "text-white"}`}>
-                                    {achievement.title}
+                                    {grouped ? stripStagePrefix(achievement.title) : achievement.title}
                                   </p>
                                 </div>
                                 {!isLocked && <p className="text-xs text-white/40 mt-0.5 truncate">{achievement.description}</p>}
@@ -271,10 +354,11 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
 
                               <div className="ml-3 shrink-0 text-right">
                                 {isLocked ? (
-                                  <span className="text-white/20 text-xs">+{achievement.xp} XP</span>
+                                  // Locked rows show the 🔒 next to the title and nothing here.
+                                  xpEnabled ? <span className="text-white/20 text-xs">+{achievement.xp} XP</span> : null
                                 ) : isApproved ? (
                                   <span className="inline-flex items-center gap-1 bg-green-500/20 text-green-300 border border-green-500/30 text-xs font-bold px-2.5 py-1 rounded-full">
-                                    ✓ +{achievement.xp} XP
+                                    {xpEnabled ? `✓ +${achievement.xp} XP` : "✓ Submitted"}
                                   </span>
                                 ) : isPending ? (
                                   <span className="inline-flex items-center gap-1.5 text-amber-300 text-xs font-semibold">
@@ -283,7 +367,7 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center bg-indigo-500/25 border border-indigo-400/30 text-indigo-200 text-xs font-bold px-2.5 py-1 rounded-full group-hover:bg-indigo-500 group-hover:text-white group-hover:border-indigo-500 transition-all">
-                                    +{achievement.xp} XP
+                                    {xpEnabled ? `+${achievement.xp} XP` : "Open ›"}
                                   </span>
                                 )}
                               </div>
@@ -300,7 +384,8 @@ export default async function BuildWithAIDashboard({ studentId }: { studentId: s
                         })}
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               );
             })()

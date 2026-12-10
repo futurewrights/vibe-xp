@@ -194,3 +194,12 @@ export const AI_MODE_EMOJI: Record<AiMode, string> = {
 export function aiModeTag(mode: AiMode, optional: boolean): string {
   return `${AI_MODE_EMOJI[mode]} ${AI_MODE_LABELS[mode]}${optional ? " (optional)" : ""}`;
 }
+
+// Tailwind classes per mode, so the tag is scannable at a glance. Shared by the
+// student card and the instructor's Achievements tab.
+export const AI_MODE_CLASSES: Record<AiMode, string> = {
+  human_only: "bg-sky-500/20 text-sky-200 border-sky-400/30",
+  ai_consultation: "bg-emerald-500/20 text-emerald-200 border-emerald-400/30",
+  human_ai_collaboration: "bg-violet-500/20 text-violet-200 border-violet-400/30",
+  human_directed_ai_execution: "bg-amber-500/20 text-amber-200 border-amber-400/30",
+};

@@ -33,6 +33,7 @@ type LeaderboardData = {
   students: StudentRow[];
   session: { session_number: number; title: string } | null;
   cohort: { name: string; join_code: string; max_team_members?: number; course_type?: "classic" | "build_with_ai" } | null;
+  xp_enabled?: boolean;
 };
 
 const RANK_COLORS = [
@@ -109,6 +110,19 @@ function LeaderboardInner({ code }: { code: string }) {
       <main className="min-h-screen flex items-center justify-center relative overflow-hidden" style={bgStyle}>
         <DarkBackground />
         <p className="relative z-10 text-white/40 text-xl">Loading...</p>
+      </main>
+    );
+  }
+
+  // Some cohorts run without XP — there's nothing to rank.
+  if (data.xp_enabled === false) {
+    return (
+      <main className="min-h-screen flex items-center justify-center relative overflow-hidden px-8" style={bgStyle}>
+        <DarkBackground />
+        <div className="relative z-10 text-center">
+          <p className="text-white/60 text-2xl font-semibold mb-2">This class doesn&apos;t have a leaderboard.</p>
+          <p className="text-white/30 text-lg">You&apos;re building your own project — just keep going.</p>
+        </div>
       </main>
     );
   }

@@ -166,7 +166,7 @@ export default async function InstructorPage() {
   const { data: achievementRows } = activeSession
     ? await supabase
         .from("achievements")
-        .select("id, title, description, xp, is_secret, sort_order, block_number, is_unlocked, proof_type, proof_config, activity_code, activity_type, ai_use, criteria_tags")
+        .select("id, title, description, xp, is_secret, sort_order, block_number, is_unlocked, proof_type, proof_config, activity_code, activity_type, ai_use, group_code, group_title, ai_mode, criteria_tags")
         .eq("cohort_id", cohort.id)
         .eq("session_number", activeSession.session_number)
         .eq("is_active", true)
@@ -196,6 +196,9 @@ export default async function InstructorPage() {
     activity_code: a.activity_code ?? null,
     activity_type: a.activity_type ?? null,
     ai_use: a.ai_use ?? null,
+    group_code: a.group_code ?? null,
+    group_title: a.group_title ?? null,
+    ai_mode: a.ai_mode ?? null,
     criteria_tags: a.criteria_tags ?? null,
   }));
 
@@ -468,6 +471,7 @@ export default async function InstructorPage() {
         max_teams: cohort.max_teams ?? 5,
         max_team_members: cohort.max_team_members ?? 3,
         course_type: cohort.course_type,
+        xp_enabled: cohort.xp_enabled !== false,
       }}
       bwaiPendingApprovals={bwaiPendingApprovals}
       bwaiRatingQueue={bwaiRatingQueue}

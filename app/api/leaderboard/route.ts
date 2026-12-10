@@ -18,12 +18,24 @@ export async function GET(request: NextRequest) {
   // Resolve the cohort by its join code (case-insensitive).
   const { data: cohort } = await supabase
     .from("cohorts")
-    .select("id, name, join_code, active_session_id, max_team_members, course_type")
+    .select("id, name, join_code, active_session_id, max_team_members, course_type, xp_enabled")
     .eq("join_code", cohortCode.toUpperCase())
     .maybeSingle();
 
   if (!cohort) {
     return NextResponse.json({ teams: [], students: [], session: null, cohort: null });
+  }
+
+  // Cohorts that run without XP have no standings to show. Answer normally
+  // with a flag rather than erroring, so the page can say so kindly.
+  if (cohort.xp_enabled === false) {
+    return NextResponse.json({
+      teams: [],
+      students: [],
+      session: null,
+      cohort: { name: cohort.name, join_code: cohort.join_code },
+      xp_enabled: false,
+    });
   }
 
   // The cohort's current session (sessions are per-cohort now).

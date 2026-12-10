@@ -11,7 +11,10 @@ import CompositeForm from "@/components/proof-forms/CompositeForm";
 import QuizForm from "@/components/proof-forms/QuizForm";
 import BuildLogForm from "@/components/proof-forms/BuildLogForm";
 import CheckpointForm from "@/components/proof-forms/CheckpointForm";
+import CapstoneForm from "@/components/proof-forms/CapstoneForm";
 import { CheckpointConfig } from "@/lib/checkpoint-xp";
+import { CapstoneConfig, AI_MODE_LABELS, AI_MODE_CLASSES, aiModeTag } from "@/lib/capstone";
+import { AiMode } from "@/lib/types";
 import PendingPoller from "@/components/PendingPoller";
 import DarkBackground from "@/components/DarkBackground";
 import BonusToaster from "@/components/BonusToaster";
@@ -36,9 +39,14 @@ export default async function AchievementPage({
   if (!student) redirect("/login");
 
   const { data: cohort } = student?.cohort_id
-    ? await supabase.from("cohorts").select("course_type").eq("id", student.cohort_id).maybeSingle()
+    ? await supabase
+        .from("cohorts")
+        .select("course_type, xp_enabled")
+        .eq("id", student.cohort_id)
+        .maybeSingle()
     : { data: null };
   const buildWithAI = !!cohort && isBuildWithAI(cohort);
+  const xpEnabled = cohort?.xp_enabled !== false;
 
   if (!buildWithAI && !student?.team_id) redirect("/team-setup");
 
@@ -115,6 +123,8 @@ export default async function AchievementPage({
         return <BuildLogForm achievementSlug={slug} config={config} />;
       case "checkpoint":
         return <CheckpointForm achievementSlug={slug} config={config as unknown as CheckpointConfig} />;
+      case "capstone":
+        return <CapstoneForm achievementSlug={slug} config={config as unknown as CapstoneConfig} />;
       case "instructor_flag": {
         const formType = (config.form_type as string) ?? "screenshot";
         switch (formType) {
@@ -144,11 +154,110 @@ export default async function AchievementPage({
     }
   }
 
+  const submitted = submission?.status === "auto_approved" || submission?.status === "approved";
+  const isPending = submission?.status === "pending";
+
+  // ── Capstone cards get their own wider, two-column layout ──
+  if (achievement.proof_type === "capstone") {
+    const capstoneConfig = config as unknown as CapstoneConfig;
+    const aiMode = achievement.ai_mode as AiMode | null;
+
+    return (
+      <main
+        className="min-h-screen px-4 py-10 relative overflow-x-hidden"
+        style={{ background: "linear-gradient(135deg, #1e1b4b 0%, #2e1065 40%, #1e3a8a 100%)" }}
+      >
+        <DarkBackground />
+        {xpEnabled && <BonusToaster />}
+
+        <div className="relative z-10 max-w-5xl mx-auto">
+          <Link
+            href="/dashboard"
+            className="text-white/50 text-sm hover:text-white/80 mb-8 inline-flex items-center gap-1"
+          >
+            ← Back to dashboard
+          </Link>
+
+          <div className="lg:grid lg:grid-cols-[280px_1fr] lg:gap-x-6">
+            {/* ── Header (right column at lg) ── */}
+            <div className="lg:col-start-2 lg:row-start-1 mb-6">
+              <div className="flex items-center gap-2 mb-3 flex-wrap">
+                {achievement.group_code && (
+                  <span className="text-xs font-semibold bg-indigo-500/25 text-indigo-100 border border-indigo-400/35 px-3 py-1.5 rounded-full">
+                    {achievement.group_code}
+                    {achievement.group_title ? ` · ${achievement.group_title}` : ""}
+                  </span>
+                )}
+                {aiMode && (
+                  <span
+                    className={`text-xs font-semibold border px-3 py-1.5 rounded-full ${AI_MODE_CLASSES[aiMode]}`}
+                  >
+                    {aiModeTag(aiMode, capstoneConfig.ai_optional)}
+                  </span>
+                )}
+                {capstoneConfig.requires_approval && (
+                  <span className="text-xs font-semibold bg-amber-500/25 text-amber-200 border border-amber-400/30 px-3 py-1.5 rounded-full">
+                    Needs approval
+                  </span>
+                )}
+              </div>
+
+              {achievement.activity_code && (
+                <p className="text-sm font-mono text-white/35 mb-1">{achievement.activity_code}</p>
+              )}
+              <h1 className="text-3xl font-bold text-white mb-3 leading-tight">{achievement.title}</h1>
+              <p className="text-white/60 leading-relaxed">{achievement.description}</p>
+
+              {aiMode && capstoneConfig.ai_note && (
+                <div
+                  className={`mt-5 rounded-xl border px-4 py-3 text-sm leading-relaxed ${AI_MODE_CLASSES[aiMode]}`}
+                >
+                  <span className="font-bold">{AI_MODE_LABELS[aiMode]}:</span>{" "}
+                  <span className="text-white/80">{capstoneConfig.ai_note}</span>
+                </div>
+              )}
+            </div>
+
+            {/* ── Submitted / pending / the form ── */}
+            {submitted ? (
+              <div className="lg:col-start-2 lg:row-start-2">
+                <div
+                  className="rounded-2xl p-6 border border-green-500/30"
+                  style={{ background: "rgba(30,27,75,0.75)" }}
+                >
+                  <p className="text-green-300 font-bold text-lg mb-1">
+                    {xpEnabled ? `Nice — +${achievement.xp} XP 🎉` : "Submitted ✓"}
+                  </p>
+                  <p className="text-white/40 text-sm">
+                    Submitted {new Date(submission!.submitted_at).toLocaleDateString()}
+                  </p>
+                </div>
+              </div>
+            ) : isPending ? (
+              <div className="lg:col-start-2 lg:row-start-2">
+                <div
+                  className="rounded-2xl p-6 border border-amber-500/30"
+                  style={{ background: "rgba(30,27,75,0.75)" }}
+                >
+                  <PendingPoller />
+                  <p className="text-amber-300 font-semibold mb-1">Submitted — waiting for review</p>
+                  <p className="text-white/40 text-sm">Your instructor will approve this soon.</p>
+                </div>
+              </div>
+            ) : (
+              <CapstoneForm achievementSlug={slug} config={capstoneConfig} />
+            )}
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen px-4 py-10 relative overflow-x-hidden"
       style={{ background: "linear-gradient(135deg, #1e1b4b 0%, #2e1065 40%, #1e3a8a 100%)" }}>
       <DarkBackground />
-      <BonusToaster />
+      {xpEnabled && <BonusToaster />}
 
       <div className="relative z-10 max-w-lg mx-auto">
         <Link href="/dashboard" className="text-white/50 text-sm hover:text-white/80 mb-8 inline-flex items-center gap-1">
@@ -185,7 +294,9 @@ export default async function AchievementPage({
         {submission?.status === "auto_approved" || submission?.status === "approved" ? (
           <div className="rounded-2xl p-6 border border-green-500/30"
             style={{ background: "rgba(30,27,75,0.75)" }}>
-            <p className="text-green-300 font-bold text-lg mb-1">Nice — +{achievement.xp} XP 🎉</p>
+            <p className="text-green-300 font-bold text-lg mb-1">
+              {xpEnabled ? `Nice — +${achievement.xp} XP 🎉` : "Submitted ✓"}
+            </p>
             <p className="text-white/40 text-sm">
               Submitted {new Date(submission.submitted_at).toLocaleDateString()}
             </p>

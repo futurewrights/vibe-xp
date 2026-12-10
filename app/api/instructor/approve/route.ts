@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   const ach = submission.achievements as unknown as { xp: number; cohort_id: string; proof_type: string } | null;
 
   const { data: cohort } = ach?.cohort_id
-    ? await supabase.from("cohorts").select("course_type, max_team_members").eq("id", ach.cohort_id).maybeSingle()
+    ? await supabase.from("cohorts").select("course_type, max_team_members, xp_enabled").eq("id", ach.cohort_id).maybeSingle()
     : { data: null };
   const buildWithAI = !!cohort && isBuildWithAI(cohort);
 
@@ -84,6 +84,10 @@ export async function POST(request: Request) {
     const maxTeamMembers = cohort?.max_team_members ?? 3;
     xpAwarded = applyTeamMultiplier(baseXp, memberCount ?? 1, maxTeamMembers);
   }
+
+  // Cohorts that run without XP never get a non-zero award, whatever the
+  // achievement row or an instructor override says.
+  if (cohort?.xp_enabled === false) xpAwarded = 0;
 
   const status = action === "approve" ? "approved" : "rejected";
 

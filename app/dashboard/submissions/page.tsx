@@ -39,6 +39,13 @@ export default async function SubmissionsPage() {
     .eq("team_id", student.team_id)
     .order("submitted_at", { ascending: false });
 
+  const { data: cohortRow } = await supabase
+    .from("cohorts")
+    .select("xp_enabled")
+    .eq("id", student.cohort_id)
+    .maybeSingle();
+  const xpEnabled = cohortRow?.xp_enabled !== false;
+
   // Sessions are per-cohort now — scope to the student's cohort, key by session_number.
   const { data: sessionsRaw } = await supabase
     .from("sessions")
@@ -108,16 +115,20 @@ export default async function SubmissionsPage() {
 
         {/* Summary */}
         <div className="animate-fade-up flex gap-3" style={{ animationDelay: "0.05s" }}>
-          <div className="flex-1 rounded-2xl border border-white/15 px-5 py-4"
-            style={{ background: "rgba(255,255,255,0.08)", backdropFilter: "blur(20px)" }}>
-            <p className="text-3xl font-black text-white tabular-nums">{totalXp}</p>
-            <p className="text-white/50 text-xs font-semibold uppercase tracking-wide">Total XP earned</p>
-          </div>
-          <div className="flex-1 rounded-2xl border border-emerald-400/25 px-5 py-4"
-            style={{ background: "rgba(16,40,28,0.6)", backdropFilter: "blur(20px)" }}>
-            <p className="text-3xl font-black text-emerald-300 tabular-nums">+{totalBonus}</p>
-            <p className="text-emerald-300/60 text-xs font-semibold uppercase tracking-wide">Speed bonus XP</p>
-          </div>
+          {xpEnabled && (
+            <>
+              <div className="flex-1 rounded-2xl border border-white/15 px-5 py-4"
+                style={{ background: "rgba(255,255,255,0.08)", backdropFilter: "blur(20px)" }}>
+                <p className="text-3xl font-black text-white tabular-nums">{totalXp}</p>
+                <p className="text-white/50 text-xs font-semibold uppercase tracking-wide">Total XP earned</p>
+              </div>
+              <div className="flex-1 rounded-2xl border border-emerald-400/25 px-5 py-4"
+                style={{ background: "rgba(16,40,28,0.6)", backdropFilter: "blur(20px)" }}>
+                <p className="text-3xl font-black text-emerald-300 tabular-nums">+{totalBonus}</p>
+                <p className="text-emerald-300/60 text-xs font-semibold uppercase tracking-wide">Speed bonus XP</p>
+              </div>
+            </>
+          )}
           <div className="flex-1 rounded-2xl border border-white/15 px-5 py-4"
             style={{ background: "rgba(255,255,255,0.08)", backdropFilter: "blur(20px)" }}>
             <p className="text-3xl font-black text-white tabular-nums">{subs.length}</p>
@@ -129,7 +140,7 @@ export default async function SubmissionsPage() {
         {subs.length === 0 ? (
           <div className="rounded-2xl border border-white/15 px-6 py-10 text-center"
             style={{ background: "rgba(255,255,255,0.08)" }}>
-            <p className="text-white/40 text-sm">No submissions yet. Go earn some XP!</p>
+            <p className="text-white/40 text-sm">{xpEnabled ? "No submissions yet. Go earn some XP!" : "Nothing submitted yet. Open today\u2019s first activity to get started."}</p>
           </div>
         ) : (
           <div className="animate-fade-up flex flex-col gap-6" style={{ animationDelay: "0.1s" }}>
@@ -140,7 +151,11 @@ export default async function SubmissionsPage() {
                   <h2 className="text-xs font-bold text-white/40 uppercase tracking-widest">
                     Session {group.sessionNumber}{group.title ? ` — ${group.title}` : ""}
                   </h2>
-                  <span className="text-xs text-white/30 font-semibold tabular-nums">{group.xp} XP</span>
+                  {xpEnabled ? (
+                    <span className="text-xs text-white/30 font-semibold tabular-nums">{group.xp} XP</span>
+                  ) : (
+                    <span className="text-xs text-white/30 font-semibold tabular-nums">{group.items.length} submitted</span>
+                  )}
                 </div>
 
                 {group.items.map((s) => {
@@ -175,10 +190,12 @@ export default async function SubmissionsPage() {
                       </div>
 
                       <div className="shrink-0 text-right">
-                        <p className="text-lg font-black text-white tabular-nums leading-none">
-                          {s.xp > 0 ? `+${s.xp}` : "—"}
-                          {s.xp > 0 && <span className="text-xs font-semibold text-white/40"> XP</span>}
-                        </p>
+                        {xpEnabled && (
+                          <p className="text-lg font-black text-white tabular-nums leading-none">
+                            {s.xp > 0 ? `+${s.xp}` : "—"}
+                            {s.xp > 0 && <span className="text-xs font-semibold text-white/40"> XP</span>}
+                          </p>
+                        )}
                         {s.bonus > 0 && (
                           <p className="text-xs font-bold text-emerald-400 mt-1">
                             +{s.bonus} bonus
